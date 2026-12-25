@@ -1,35 +1,31 @@
-install:
-  npm install
+# On macOS, Homebrew LLVM is needed to compile secp256k1-sys C code to wasm32.
+llvm_bin := if os() == "macos" {
+  `brew --prefix llvm 2>/dev/null || echo /opt/homebrew/opt/llvm` + "/bin/"
+} else {
+  ""
+}
+cc := env("CC", llvm_bin + "clang")
+ar := env("AR", llvm_bin + "llvm-ar")
 
-wasm:
-  AR=/opt/homebrew/opt/llvm/bin/llvm-ar \
-  CC=/opt/homebrew/opt/llvm/bin/clang \
-  wasm-pack build \
-    --target web \
-    --out-name bip322 \
-    verify
-  cp verify/pkg/bip322.js verify/pkg/bip322.d.ts verify/pkg/bip322_bg.wasm src
+build:
+  AR={{ar}} CC={{cc}} trunk build --release
 
-build: install wasm
-  npm run build
-
-run: install wasm
-  npm run dev
-
-lint: install
-  npm run lint
+run:
+  AR={{ar}} CC={{cc}} trunk serve
 
 clippy:
-  cargo clippy --manifest-path verify/Cargo.toml --all-targets -- --deny warnings
+  cargo clippy --workspace --all-targets -- --deny warnings
+  AR={{ar}} CC={{cc}} cargo clippy -p bip322-web --target wasm32-unknown-unknown --all-targets -- --deny warnings
 
 test:
-  cargo test --manifest-path verify/Cargo.toml
+  cargo test --workspace
+  node --test crates/web/js/wallets.test.mjs
 
 fmt:
-  cargo fmt --manifest-path verify/Cargo.toml
+  cargo fmt --all
 
-ci: clippy test build lint
-  cargo fmt --manifest-path verify/Cargo.toml -- --check
+ci: clippy test build
+  cargo fmt --all -- --check
 
 serve: build
   python3 -m http.server -b 127.0.0.1 -d dist 8888
