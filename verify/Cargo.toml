@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-bip322 = "0.0.11"
+bip322 = { git = "https://github.com/rust-bitcoin/bip322", branch = "master" }
 wasm-bindgen = "0.2.95"
 
 [lints.rust]

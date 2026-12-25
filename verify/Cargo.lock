@@ -31,12 +31,12 @@ checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
 
 [[package]]
 name = "bip322"
-version = "0.0.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea758a9ba0bb9b2250bd1a3b6e7c9a677d3a51d616a87d74ab7a52ef4a55ca1a"
+version = "0.0.12"
+source = "git+https://github.com/rust-bitcoin/bip322?branch=master#58b147be0aeb16140f750c5b8df735778a18fea7"
 dependencies = [
  "base64",
  "bitcoin",
+ "miniscript",
  "sha2",
  "snafu",
 ]
@@ -213,6 +213,17 @@ name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+
+[[package]]
+name = "miniscript"
+version = "13.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d79651cdf97eaf4d1e4478bfdf49fed1d8df3b24f8e60349e154ba156032a8b"
+dependencies = [
+ "bech32",
+ "bitcoin",
+ "hex-conservative 1.2.0",
+]
 
 [[package]]
 name = "once_cell"

@@ -19,5 +19,14 @@ run: install wasm
 lint: install
   npm run lint
 
+clippy:
+  cargo clippy --manifest-path verify/Cargo.toml --all-targets -- --deny warnings
+
+fmt:
+  cargo fmt --manifest-path verify/Cargo.toml
+
+ci: clippy build lint
+  cargo fmt --manifest-path verify/Cargo.toml -- --check
+
 serve: build
   python3 -m http.server -b 127.0.0.1 -d dist 8888

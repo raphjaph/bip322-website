@@ -284,6 +284,41 @@ body {
   box-shadow: 0 0 calc(var(--glow-size) * 5) hsl(var(--error));
 }
 
+.verification-input-inconclusive {
+  background-color: hsl(var(--warning-foreground) / 0.3);
+  color: hsl(var(--primary) / 0.8);
+  border-color: hsl(var(--warning) / 0.4);
+  box-shadow: 0 0 calc(var(--glow-size) * 5) hsl(var(--warning));
+}
+
+.verification-input-inconclusive:hover {
+  border-color: hsl(var(--warning) / 0.6);
+  box-shadow: 0 0 calc(var(--glow-size) * 5) hsl(var(--warning));
+}
+
+.verification-detail {
+  font-size: calc(var(--font-xs) * 0.85);
+  line-height: 1.5;
+  padding: calc(var(--font-sm) * 0.8) calc(var(--font-sm) * 0.6);
+  text-align: left;
+  word-break: break-word;
+  color: hsl(var(--primary) / 0.9);
+  text-shadow: var(--glow-sm);
+  user-select: text;
+}
+
+.verification-detail-error {
+  background-color: hsl(var(--error-foreground) / 0.15);
+  border-color: hsl(var(--error) / 0.4);
+  box-shadow: 0 0 calc(var(--glow-size) * 3) hsl(var(--error) / 0.6);
+}
+
+.verification-detail-inconclusive {
+  background-color: hsl(var(--warning-foreground) / 0.15);
+  border-color: hsl(var(--warning) / 0.4);
+  box-shadow: 0 0 calc(var(--glow-size) * 3) hsl(var(--warning) / 0.6);
+}
+
 .modal-text {
   font-size: var(--font-xs);
   text-shadow: var(--glow);
@@ -348,6 +383,8 @@ body {
     --chart-5: 340 75% 55%;
     --success: 142 84% 55%;
     --success-foreground: 142 76% 36%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 38 80% 35%;
     --error: 0 84% 60%;
     --error-foreground: 0 76% 36%;
   }
