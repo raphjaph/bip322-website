@@ -140,7 +140,9 @@ dependencies = [
 name = "bip322-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bip322",
+ "bitcoin",
 ]
 
 [[package]]

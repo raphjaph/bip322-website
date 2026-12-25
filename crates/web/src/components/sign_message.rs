@@ -17,7 +17,9 @@ struct SignedData {
 #[component]
 pub fn SignMessageForm() -> impl IntoView {
     let (is_visible, set_is_visible) = signal(false);
-    let (account, set_account) = signal(Option::<WalletAccount>::None);
+    let (accounts, set_accounts) = signal(Vec::<WalletAccount>::new());
+    let (selected, set_selected) = signal(Option::<WalletAccount>::None);
+    let (protocol, set_protocol) = signal(SignProtocol::Bip322);
     let (message, set_message) = signal(String::new());
     let (signed_data, set_signed_data) = signal(Option::<SignedData>::None);
     let (signing, set_signing) = signal(false);
@@ -32,9 +34,40 @@ pub fn SignMessageForm() -> impl IntoView {
         set_error.set(None);
     };
 
+    let disconnect_wallet = move || {
+        reset_sign();
+        set_selected.set(None);
+        set_accounts.set(Vec::new());
+        set_protocol.set(SignProtocol::Bip322);
+    };
+
+    let select_account = move |acct: WalletAccount| {
+        reset_sign();
+        set_protocol.set(SignProtocol::Bip322);
+        set_selected.set(Some(acct));
+    };
+
+    let handle_connected = move |connected: Vec<WalletAccount>| {
+        set_error.set(None);
+        if connected.len() == 1 {
+            let only = connected[0].clone();
+            set_accounts.set(connected);
+            select_account(only);
+        } else {
+            set_selected.set(None);
+            set_accounts.set(connected);
+        }
+    };
+
     let handle_back_from_sign = move |_| {
         reset_sign();
-        set_account.set(None);
+        set_protocol.set(SignProtocol::Bip322);
+        if accounts.with_untracked(|a| a.len() > 1) {
+            set_selected.set(None);
+        } else {
+            set_selected.set(None);
+            set_accounts.set(Vec::new());
+        }
     };
 
     let handle_submit = move |ev: SubmitEvent| {
@@ -42,26 +75,43 @@ pub fn SignMessageForm() -> impl IntoView {
         if signing.get_untracked() {
             return;
         }
-        let Some(acct) = account.get_untracked() else {
+        let Some(acct) = selected.get_untracked() else {
             return;
         };
         let msg = message.get_untracked();
         if msg.is_empty() {
             return;
         }
+        let chosen_protocol = if acct.supports_ecdsa() {
+            protocol.get_untracked()
+        } else {
+            SignProtocol::Bip322
+        };
         let req_id = request_gen.get_untracked().wrapping_add(1);
         set_request_gen.set(req_id);
         set_error.set(None);
         set_signing.set(true);
         spawn_local(async move {
             let outcome =
-                wallets::sign_message(acct.wallet, &acct.address, &msg, SignProtocol::Bip322).await;
+                wallets::sign_message(acct.wallet, &acct.address, &msg, chosen_protocol).await;
             if request_gen.try_get_untracked() != Some(req_id) {
                 return;
             }
             set_signing.set(false);
             match outcome {
-                Ok(signature) => {
+                Ok(raw_signature) => {
+                    // Xverse emits a non-standard simple witness for P2SH-P2WPKH (`3...`)
+                    // addresses; upgrade it to a spec-compliant BIP-322 Full transaction.
+                    let signature = if chosen_protocol == SignProtocol::Bip322 {
+                        bip322_core::upgrade_p2sh_simple_to_full(
+                            &acct.address,
+                            &msg,
+                            &raw_signature,
+                        )
+                        .unwrap_or(raw_signature)
+                    } else {
+                        raw_signature
+                    };
                     set_signed_data.set(Some(SignedData {
                         address: acct.address,
                         message: msg,
@@ -79,7 +129,7 @@ pub fn SignMessageForm() -> impl IntoView {
         if let Some(signed) = signed_data.get() {
             signed.address
         } else {
-            account.get().map(|a| a.address).unwrap_or_default()
+            selected.get().map(|a| a.address).unwrap_or_default()
         }
     });
 
@@ -95,6 +145,8 @@ pub fn SignMessageForm() -> impl IntoView {
         Signal::derive(move || signed_data.get().map(|s| s.signature).unwrap_or_default());
 
     let is_signed = Signal::derive(move || signed_data.get().is_some());
+    let supports_ecdsa =
+        Signal::derive(move || selected.get().map(|a| a.supports_ecdsa()).unwrap_or(false));
 
     view! {
         {move || {
@@ -114,15 +166,52 @@ pub fn SignMessageForm() -> impl IntoView {
                     <div class="panel-wrapper">
                         <div class="panel-surface">
                             {move || {
-                                if account.get().is_none() {
+                                let accts = accounts.get();
+                                if accts.is_empty() {
                                     view! {
                                         <ConnectWalletForm
                                             on_back=move |_| set_is_visible.set(false)
-                                            on_connected=move |acct| {
-                                                set_error.set(None);
-                                                set_account.set(Some(acct));
-                                            }
+                                            on_connected=handle_connected
                                         />
+                                    }
+                                    .into_any()
+                                } else if selected.get().is_none() {
+                                    view! {
+                                        <FormWrapper
+                                            title="choose address"
+                                            on_back=move |_| disconnect_wallet()
+                                        >
+                                            <div class="form-stack">
+                                                {accts
+                                                    .into_iter()
+                                                    .map(|acct| {
+                                                        let kind = acct.kind_label();
+                                                        let purpose = acct.purpose.clone();
+                                                        let addr = acct.address.clone();
+                                                        let pick = acct.clone();
+                                                        view! {
+                                                            <button
+                                                                type="button"
+                                                                class="common-component address-option"
+                                                                on:click=move |_| select_account(pick.clone())
+                                                            >
+                                                                <span class="address-option-header">
+                                                                    <span class="address-option-kind">{kind}</span>
+                                                                    {(!purpose.is_empty()).then(|| {
+                                                                        view! {
+                                                                            <span class="address-option-purpose">
+                                                                                {purpose}
+                                                                            </span>
+                                                                        }
+                                                                    })}
+                                                                </span>
+                                                                <span class="address-option-value">{addr}</span>
+                                                            </button>
+                                                        }
+                                                    })
+                                                    .collect_view()}
+                                            </div>
+                                        </FormWrapper>
                                     }
                                     .into_any()
                                 } else {
@@ -168,6 +257,51 @@ pub fn SignMessageForm() -> impl IntoView {
                                                         }
                                                     ></textarea>
                                                 </TooltipCopy>
+
+                                                <Show when=move || !is_signed.get() && supports_ecdsa.get()>
+                                                    <div
+                                                        class="protocol-toggle"
+                                                        role="radiogroup"
+                                                        aria-label="Signature protocol"
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            role="radio"
+                                                            aria-checked=move || {
+                                                                (protocol.get() == SignProtocol::Bip322)
+                                                                    .to_string()
+                                                            }
+                                                            class="common-component protocol-option"
+                                                            class:protocol-option-active=move || {
+                                                                protocol.get() == SignProtocol::Bip322
+                                                            }
+                                                            disabled=move || signing.get()
+                                                            on:click=move |_| {
+                                                                set_protocol.set(SignProtocol::Bip322);
+                                                            }
+                                                        >
+                                                            "bip-322"
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            role="radio"
+                                                            aria-checked=move || {
+                                                                (protocol.get() == SignProtocol::Ecdsa)
+                                                                    .to_string()
+                                                            }
+                                                            class="common-component protocol-option"
+                                                            class:protocol-option-active=move || {
+                                                                protocol.get() == SignProtocol::Ecdsa
+                                                            }
+                                                            disabled=move || signing.get()
+                                                            on:click=move |_| {
+                                                                set_protocol.set(SignProtocol::Ecdsa);
+                                                            }
+                                                        >
+                                                            "ecdsa (legacy)"
+                                                        </button>
+                                                    </div>
+                                                </Show>
 
                                                 {move || {
                                                     if is_signed.get() {

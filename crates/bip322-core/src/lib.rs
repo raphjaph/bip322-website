@@ -1,4 +1,18 @@
-use bip322::Verification;
+use std::str::FromStr;
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use bip322::{LockParams, Verification};
+use bitcoin::consensus;
+use bitcoin::script::{Builder, PushBytes};
+use bitcoin::{Address, PublicKey, ScriptBuf, Witness};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerifyFormat {
+    Simple,
+    Full,
+    Legacy,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerificationStatus {
@@ -37,8 +51,8 @@ fn format_error(err: &dyn std::error::Error) -> String {
     msg
 }
 
-pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResult {
-    match bip322::verify_simple_encoded(address, message, signature) {
+fn map_verification(v: Verification) -> VerificationResult {
+    match v {
         Verification::Valid { .. } => VerificationResult {
             status: VerificationStatus::Valid,
             detail: None,
@@ -55,6 +69,91 @@ pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResu
             detail: Some(format_error(&err)),
         },
     }
+}
+
+pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResult {
+    verify_with_format(VerifyFormat::Simple, address, message, signature)
+}
+
+pub fn verify_with_format(
+    format: VerifyFormat,
+    address: &str,
+    message: &str,
+    signature: &str,
+) -> VerificationResult {
+    match format {
+        VerifyFormat::Simple => {
+            map_verification(bip322::verify_simple_encoded(address, message, signature))
+        }
+        VerifyFormat::Full => {
+            map_verification(bip322::verify_full_encoded(address, message, signature))
+        }
+        VerifyFormat::Legacy => match bip322::verify_legacy_encoded(address, message, signature) {
+            Ok(()) => VerificationResult {
+                status: VerificationStatus::Valid,
+                detail: None,
+            },
+            Err(err) => VerificationResult {
+                status: VerificationStatus::Invalid,
+                detail: Some(format_error(&err)),
+            },
+        },
+    }
+}
+
+/// Upgrades a non-standard P2SH-P2WPKH BIP-322 simple witness (such as emitted by Xverse)
+/// into a spec-compliant BIP-322 Full `to_sign` transaction (Base64-encoded).
+///
+/// Returns `Some(full_base64)` only if `address` is P2SH, `signature` decodes as a 2-item
+/// witness `[ecdsa_sig, compressed_pubkey]` matching `address`, and the reconstructed Full
+/// transaction passes `bip322::verify_full`. Otherwise returns `None`.
+pub fn upgrade_p2sh_simple_to_full(
+    address: &str,
+    message: &str,
+    signature: &str,
+) -> Option<String> {
+    let parsed_addr = Address::from_str(address).ok()?.assume_checked();
+    if !parsed_addr.script_pubkey().is_p2sh() {
+        return None;
+    }
+
+    // Already a valid BIP-322 Full signature; leave untouched.
+    if matches!(
+        bip322::verify_full_encoded(address, message, signature),
+        Verification::Valid { .. }
+    ) {
+        return None;
+    }
+
+    let raw = STANDARD.decode(signature).ok()?;
+    let witness: Witness = consensus::deserialize(&raw).ok()?;
+    if witness.len() != 2 {
+        return None;
+    }
+
+    let pubkey = PublicKey::from_slice(&witness[1]).ok()?;
+    let wpk_hash = pubkey.wpubkey_hash().ok()?;
+    let redeem_script = ScriptBuf::new_p2wpkh(&wpk_hash);
+    if parsed_addr.script_pubkey() != ScriptBuf::new_p2sh(&redeem_script.script_hash()) {
+        return None;
+    }
+
+    let to_spend = bip322::create_to_spend(&parsed_addr, message);
+    let mut to_sign = bip322::create_to_sign(&to_spend, Some(witness), LockParams::default())
+        .ok()?
+        .extract_tx()
+        .ok()?;
+    let redeem_bytes: &PushBytes = redeem_script.as_bytes().try_into().ok()?;
+    to_sign.input[0].script_sig = Builder::new().push_slice(redeem_bytes).into_script();
+
+    if !matches!(
+        bip322::verify_full(&parsed_addr, message, to_sign.clone()),
+        Verification::Valid { .. }
+    ) {
+        return None;
+    }
+
+    Some(STANDARD.encode(consensus::serialize(&to_sign)))
 }
 
 #[cfg(test)]
@@ -86,6 +185,64 @@ mod tests {
             assert_eq!(result.status, VerificationStatus::Valid);
             assert_eq!(result.detail, None);
         }
+    }
+
+    #[test]
+    fn upgrades_xverse_p2sh_witness_to_valid_bip322_full() {
+        let address = "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY";
+        let message = "hello";
+        let xverse_witness = "AkcwRAIgftxN+awUPJMnz+eYHTWjWbAU1f2wiEuKDUp3a3RfyXoCIFEq/kYZ4zHMzxZQ66Tpm2MCAQ6ium54Hu53LeaW/QNlASED40LL6vwbWvyDmQPWBXlvPfrioNoA9teQlW54HJ2IJrc=";
+
+        let full = upgrade_p2sh_simple_to_full(address, message, xverse_witness)
+            .expect("expected valid BIP-322 Full upgrade");
+
+        let res = verify_with_format(VerifyFormat::Full, address, message, &full);
+        assert_eq!(res.status, VerificationStatus::Valid);
+        assert_eq!(res.detail, None);
+
+        // Already-full signature returns None (not double-wrapped)
+        assert_eq!(upgrade_p2sh_simple_to_full(address, message, &full), None);
+
+        // Wrong message fails verification and returns None
+        assert_eq!(
+            upgrade_p2sh_simple_to_full(address, "wrong", xverse_witness),
+            None
+        );
+
+        // Native segwit addresses are never upgraded
+        assert_eq!(
+            upgrade_p2sh_simple_to_full(
+                "bc1qqthe0hz8klx90e7stf6shclhsvqd5ly96pn53v",
+                "2V6TUTMSH4VQ3Z7WZWKYD7DFNH",
+                "AkgwRQIhALC6hdfxNy1n45d7UXSskRBdfZW0Al259E1kDMpipdYkAiAJPfZqb+WurZuf1apU5xeE6Igui9dvt5tihQLDvxlY1AEhAqbnruyo677ktQjio7XOchO3w51Dh9AbRVngha5jtNfT",
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn legacy_verify_accepts_valid_p2pkh_and_rejects_p2sh() {
+        let wif = "L3VFeEujGtevx9w18HD1fhRbCH67Az2dpCymeRE1SoPK6XQtaN2k";
+        let address = "14vV3aCHBeStb5bkenkNHbe2YAFinYdXgc";
+        let message = "Hello World";
+        let sig = bip322::sign_legacy_encoded(address, message, wif).unwrap();
+
+        let valid = verify_with_format(VerifyFormat::Legacy, address, message, &sig);
+        assert_eq!(valid.status, VerificationStatus::Valid);
+        assert_eq!(valid.detail, None);
+
+        let wrong_msg = verify_with_format(VerifyFormat::Legacy, address, "wrong", &sig);
+        assert_eq!(wrong_msg.status, VerificationStatus::Invalid);
+        assert!(wrong_msg.detail.is_some());
+
+        let p2sh = verify_with_format(
+            VerifyFormat::Legacy,
+            "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY",
+            "hello",
+            "IzXDoic0NCrNLLPVo2FDnMKfMTlPl8ay3Kb8D8tFv9ffOUs2c/643WG0000000000000000000000000000000=",
+        );
+        assert_eq!(p2sh.status, VerificationStatus::Invalid);
+        assert!(p2sh.detail.is_some());
     }
 
     #[test]

@@ -18,7 +18,7 @@ clippy:
   AR={{ar}} CC={{cc}} cargo clippy -p bip322-web --target wasm32-unknown-unknown --all-targets -- --deny warnings
 
 test:
-  cargo test -p bip322-core
+  cargo test --workspace
   node --test crates/web/js/wallets.test.mjs
 
 fmt:

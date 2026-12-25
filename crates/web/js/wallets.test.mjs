@@ -15,31 +15,26 @@ beforeEach(() => {
 describe("isWalletInstalled", () => {
   it("returns false when no providers are injected", () => {
     assert.equal(isWalletInstalled("xverse"), false);
-    assert.equal(isWalletInstalled("phantom"), false);
     assert.equal(isWalletInstalled("sparrow"), false);
   });
 
   it("rejects partial or non-callable provider stubs", () => {
     globalThis.window = {
       XverseProviders: { BitcoinProvider: {} },
-      phantom: { bitcoin: {} },
     };
     assert.equal(isWalletInstalled("xverse"), false);
-    assert.equal(isWalletInstalled("phantom"), false);
   });
 
-  it("detects valid Xverse and Phantom providers", () => {
+  it("detects a valid Xverse provider", () => {
     globalThis.window = {
       XverseProviders: { BitcoinProvider: { request() {} } },
-      phantom: { bitcoin: { requestAccounts() {} } },
     };
     assert.equal(isWalletInstalled("xverse"), true);
-    assert.equal(isWalletInstalled("phantom"), true);
   });
 });
 
 describe("Xverse adapter", () => {
-  it("prefers ordinals account and falls back to payment", async () => {
+  it("returns all deduplicated accounts from getAccounts", async () => {
     globalThis.window.XverseProviders = {
       BitcoinProvider: {
         async request(method) {
@@ -47,16 +42,28 @@ describe("Xverse adapter", () => {
           return {
             jsonrpc: "2.0",
             result: [
-              { address: "bc1qpay", publicKey: "02pay", purpose: "payment", addressType: "p2wpkh" },
-              { address: "bc1pord", publicKey: "02ord", purpose: "ordinals", addressType: "p2tr" },
+              { address: "3PayAddr", publicKey: "02pay", purpose: "payment", addressType: "p2sh" },
+              { address: "bc1pOrdAddr", publicKey: "02ord", purpose: "ordinals", addressType: "p2tr" },
+              { address: "3PayAddr", publicKey: "02pay", purpose: "payment", addressType: "p2sh" },
             ],
           };
         },
       },
     };
-    const acct = await connectWallet("xverse");
-    assert.equal(acct.address, "bc1pord");
-    assert.equal(acct.purpose, "ordinals");
+    const accounts = await connectWallet("xverse");
+    assert.equal(accounts.length, 2);
+    assert.deepEqual(accounts[0], {
+      address: "3PayAddr",
+      publicKey: "02pay",
+      addressType: "p2sh",
+      purpose: "payment",
+    });
+    assert.deepEqual(accounts[1], {
+      address: "bc1pOrdAddr",
+      publicKey: "02ord",
+      addressType: "p2tr",
+      purpose: "ordinals",
+    });
   });
 
   it("falls back to getAddresses on JSON-RPC -32601", async () => {
@@ -71,15 +78,16 @@ describe("Xverse adapter", () => {
           return {
             jsonrpc: "2.0",
             result: {
-              addresses: [{ address: "bc1qlegacy", purpose: "payment" }],
+              addresses: [{ address: "bc1qlegacy", purpose: "payment", addressType: "p2wpkh" }],
             },
           };
         },
       },
     };
-    const acct = await connectWallet("xverse");
+    const accounts = await connectWallet("xverse");
     assert.deepEqual(calls, ["getAccounts", "getAddresses"]);
-    assert.equal(acct.address, "bc1qlegacy");
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].address, "bc1qlegacy");
   });
 
   it("maps user rejection codes to a clean message", async () => {
@@ -95,7 +103,7 @@ describe("Xverse adapter", () => {
     }
   });
 
-  it("signs messages and PSBTs with expected params", async () => {
+  it("signs messages with BIP322 or ECDSA and signs PSBTs", async () => {
     const seen = [];
     globalThis.window.XverseProviders = {
       BitcoinProvider: {
@@ -115,16 +123,32 @@ describe("Xverse adapter", () => {
       params: { address: "bc1pord", message: "hello", protocol: "BIP322" },
     });
 
+    const ecdsaSig = await signWalletMessage("xverse", "3PayAddr", "hello", "ECDSA");
+    assert.equal(ecdsaSig, "sig123");
+    assert.deepEqual(seen[1], {
+      method: "signMessage",
+      params: { address: "3PayAddr", message: "hello", protocol: "ECDSA" },
+    });
+
     const psbt = await signWalletPsbt("xverse", "cHNidP8=", '{"bc1pord":[0]}');
     assert.equal(psbt, "signed-psbt");
-    assert.deepEqual(seen[1], {
+    assert.deepEqual(seen[2], {
       method: "signPsbt",
       params: { psbt: "cHNidP8=", broadcast: false, signInputs: { bc1pord: [0] } },
     });
   });
 
-  it("rejects malformed responses and missing provider", async () => {
+  it("rejects empty accounts, malformed responses, and missing provider", async () => {
     await assert.rejects(connectWallet("xverse"), /Xverse wallet is not installed/);
+
+    globalThis.window.XverseProviders = {
+      BitcoinProvider: {
+        async request() {
+          return { result: [] };
+        },
+      },
+    };
+    await assert.rejects(connectWallet("xverse"), /No Bitcoin accounts returned/);
 
     globalThis.window.XverseProviders = {
       BitcoinProvider: {
@@ -139,71 +163,6 @@ describe("Xverse adapter", () => {
     await assert.rejects(connectWallet("xverse"), /Unexpected response from Xverse/);
     await assert.rejects(signWalletMessage("xverse", "bc1p", "hi"), /did not return a signature/);
     await assert.rejects(signWalletPsbt("xverse", "cHNidA=="), /did not return a signed PSBT/);
-  });
-});
-
-describe("Phantom adapter", () => {
-  it("connects and encodes Uint8Array signatures to base64", async () => {
-    let signedArgs;
-    globalThis.window.phantom = {
-      bitcoin: {
-        async requestAccounts() {
-          return [{ address: "bc1pphantom", publicKey: "02ph", purpose: "ordinals", addressType: "p2tr" }];
-        },
-        async signMessage(address, bytes) {
-          signedArgs = { address, bytes };
-          return { signature: new Uint8Array([1, 2, 3, 4]) };
-        },
-      },
-    };
-
-    const acct = await connectWallet("phantom");
-    assert.equal(acct.address, "bc1pphantom");
-
-    const sig = await signWalletMessage("phantom", acct.address, "hello ₿");
-    assert.equal(signedArgs.address, "bc1pphantom");
-    assert.equal(new TextDecoder().decode(signedArgs.bytes), "hello ₿");
-    assert.equal(sig, btoa(String.fromCharCode(1, 2, 3, 4)));
-  });
-
-  it("passes through string signatures and roundtrips PSBT bytes", async () => {
-    let psbtInput;
-    globalThis.window.phantom = {
-      bitcoin: {
-        async requestAccounts() {
-          return [];
-        },
-        async signMessage() {
-          return { signature: "already-base64" };
-        },
-        async signPSBT(bytes, options) {
-          psbtInput = { bytes, options };
-          return new Uint8Array([9, 8, 7]);
-        },
-      },
-    };
-
-    const sig = await signWalletMessage("phantom", "bc1p", "hi");
-    assert.equal(sig, "already-base64");
-
-    const inputB64 = btoa(String.fromCharCode(0x70, 0x73, 0x62, 0x74));
-    const signedB64 = await signWalletPsbt("phantom", inputB64, '[{"address":"bc1p","signingIndexes":[0]}]');
-    assert.deepEqual([...psbtInput.bytes], [0x70, 0x73, 0x62, 0x74]);
-    assert.deepEqual(psbtInput.options, { inputsToSign: [{ address: "bc1p", signingIndexes: [0] }] });
-    assert.equal(signedB64, btoa(String.fromCharCode(9, 8, 7)));
-  });
-
-  it("rejects missing provider and empty accounts", async () => {
-    await assert.rejects(connectWallet("phantom"), /Phantom Bitcoin provider is not available/);
-
-    globalThis.window.phantom = {
-      bitcoin: {
-        async requestAccounts() {
-          return [];
-        },
-      },
-    };
-    await assert.rejects(connectWallet("phantom"), /No Bitcoin accounts returned/);
   });
 });
 

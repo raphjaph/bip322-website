@@ -18,7 +18,7 @@ fn detect_wallets() -> Vec<WalletId> {
 #[component]
 pub fn ConnectWalletForm(
     #[prop(into)] on_back: Callback<()>,
-    #[prop(into)] on_connected: Callback<WalletAccount>,
+    #[prop(into)] on_connected: Callback<Vec<WalletAccount>>,
 ) -> impl IntoView {
     let (sparrow_open, set_sparrow_open) = signal(false);
     let (connecting, set_connecting) = signal(false);
@@ -60,7 +60,7 @@ pub fn ConnectWalletForm(
             }
             set_connecting.set(false);
             match outcome {
-                Ok(account) => on_connected.run(account),
+                Ok(accounts) => on_connected.run(accounts),
                 Err(msg) => set_error.set(Some(msg)),
             }
         });

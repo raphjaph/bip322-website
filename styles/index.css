@@ -279,7 +279,7 @@ textarea::placeholder {
 
 .wallet-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: calc(var(--size) * 0.06);
 }
 
@@ -510,6 +510,81 @@ textarea::placeholder {
 .wallet-button-available {
   background-color: hsl(var(--light-1));
   color: hsl(var(--dark-1));
+}
+
+/* Address picker & protocol toggle */
+
+.address-option {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--size) * 0.02);
+  padding: calc(var(--font-sm) * 0.9) calc(var(--font-sm) * 0.7);
+  text-align: left;
+  color: hsl(var(--primary) / 0.9);
+  text-shadow: var(--glow-sm);
+}
+
+.address-option:hover {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  text-shadow: var(--fuzz);
+}
+
+.address-option-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.address-option-kind {
+  font-size: var(--font-xs);
+  letter-spacing: 0.03em;
+}
+
+.address-option-purpose {
+  font-size: calc(var(--font-xs) * 0.85);
+  opacity: 0.7;
+}
+
+.address-option-value {
+  font-size: calc(var(--font-xs) * 0.85);
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.protocol-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--size) * 0.04);
+}
+
+.format-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--size) * 0.04);
+}
+
+.protocol-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--font-sm) * 0.75) calc(var(--font-sm) * 0.5);
+  font-size: var(--font-xs);
+  color: hsl(var(--primary) / 0.8);
+  text-shadow: var(--glow-sm);
+}
+
+.protocol-option:hover:not(:disabled),
+.protocol-option-active {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: var(--glow-lg);
+  text-shadow: var(--fuzz);
 }
 
 .button-control {

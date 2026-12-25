@@ -43,7 +43,7 @@ jobs:
 
       - name: Run tests
         run: |
-          cargo test -p bip322-core
+          cargo test --workspace
           node --test crates/web/js/wallets.test.mjs
 
       - name: Build release bundle
