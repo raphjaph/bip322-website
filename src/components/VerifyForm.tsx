@@ -58,7 +58,6 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.address}
               required
-              tooltipLabel="address"
             />
 
             <BaseTextarea
@@ -68,7 +67,6 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.message}
               required
-              tooltipLabel="message"
               variant="two-lines"
             />
 
@@ -80,7 +78,6 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.signature}
               required
-              tooltipLabel="signature"
             />
 
             {verificationResult === null ? (

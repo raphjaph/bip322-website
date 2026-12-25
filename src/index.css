@@ -162,10 +162,19 @@ body {
   text-shadow: var(--glow);
 }
 
-.button-default:hover {
+.button-default:hover:not(:disabled) {
   background: hsl(var(--primary)) !important;
   color: hsl(var(--primary-foreground)) !important;
   text-shadow: var(--fuzz);
+}
+
+.button-default:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.button-default:disabled:hover {
+  box-shadow: var(--glow);
 }
 
 .button-nav {
