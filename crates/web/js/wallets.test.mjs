@@ -6,7 +6,7 @@ import {
   isWalletInstalled,
   signWalletMessage,
   signWalletPsbt,
-} from "./wallets.js";
+} from "./wallets.mjs";
 
 beforeEach(() => {
   globalThis.window = {};
@@ -122,6 +122,24 @@ describe("Xverse adapter", () => {
       params: { psbt: "cHNidP8=", broadcast: false, signInputs: { bc1pord: [0] } },
     });
   });
+
+  it("rejects malformed responses and missing provider", async () => {
+    await assert.rejects(connectWallet("xverse"), /Xverse wallet is not installed/);
+
+    globalThis.window.XverseProviders = {
+      BitcoinProvider: {
+        async request(method) {
+          if (method === "getAccounts") return {};
+          if (method === "signMessage") return { result: {} };
+          if (method === "signPsbt") return { result: {} };
+          return {};
+        },
+      },
+    };
+    await assert.rejects(connectWallet("xverse"), /Unexpected response from Xverse/);
+    await assert.rejects(signWalletMessage("xverse", "bc1p", "hi"), /did not return a signature/);
+    await assert.rejects(signWalletPsbt("xverse", "cHNidA=="), /did not return a signed PSBT/);
+  });
 });
 
 describe("Phantom adapter", () => {
@@ -173,6 +191,19 @@ describe("Phantom adapter", () => {
     assert.deepEqual([...psbtInput.bytes], [0x70, 0x73, 0x62, 0x74]);
     assert.deepEqual(psbtInput.options, { inputsToSign: [{ address: "bc1p", signingIndexes: [0] }] });
     assert.equal(signedB64, btoa(String.fromCharCode(9, 8, 7)));
+  });
+
+  it("rejects missing provider and empty accounts", async () => {
+    await assert.rejects(connectWallet("phantom"), /Phantom Bitcoin provider is not available/);
+
+    globalThis.window.phantom = {
+      bitcoin: {
+        async requestAccounts() {
+          return [];
+        },
+      },
+    };
+    await assert.rejects(connectWallet("phantom"), /No Bitcoin accounts returned/);
   });
 });
 

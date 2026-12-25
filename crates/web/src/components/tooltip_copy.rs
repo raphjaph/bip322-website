@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use wasm_bindgen::JsValue;
 use wasm_bindgen_futures::JsFuture;
 
 #[component]
@@ -33,7 +34,12 @@ pub fn TooltipCopy(
         let Some(win) = web_sys::window() else {
             return;
         };
-        let promise = win.navigator().clipboard().write_text(&text);
+        let clipboard = win.navigator().clipboard();
+        let clipboard_js = JsValue::from(&clipboard);
+        if clipboard_js.is_undefined() || clipboard_js.is_null() {
+            return;
+        }
+        let promise = clipboard.write_text(&text);
         spawn_local(async move {
             if JsFuture::from(promise).await.is_ok() && !set_copied.is_disposed() {
                 set_copied.set(true);

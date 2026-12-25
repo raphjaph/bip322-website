@@ -15,12 +15,13 @@ The [bip322.rs](https://bip322.rs) site is a client-side Rust/WASM web app power
 - LLVM / Clang (needed to compile `secp256k1-sys` to WASM):
   - macOS: `brew install llvm`
   - Debian/Ubuntu: `sudo apt-get install clang llvm`
+- Node.js (optional, only used for zero-dependency wallet adapter unit tests in `just test`)
 
 ## Development
 
 ```sh
 just run    # live-reloading dev server via trunk serve
 just build  # optimized release bundle in ./dist
-just test   # native unit tests for bip322-core
+just test   # bip322-core unit tests + wallet adapter tests
 just ci     # clippy, tests, release build, and fmt check
 ```

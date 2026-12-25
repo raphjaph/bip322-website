@@ -67,7 +67,7 @@ pub struct WalletAccount {
     pub purpose: String,
 }
 
-#[wasm_bindgen(module = "/js/wallets.js")]
+#[wasm_bindgen(module = "/js/wallets.mjs")]
 extern "C" {
     #[wasm_bindgen(js_name = isWalletInstalled)]
     fn js_is_wallet_installed(wallet_id: &str) -> bool;
