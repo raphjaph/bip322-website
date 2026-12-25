@@ -8,27 +8,38 @@ on:
     branches:
       - master
 
-permissions:
-  contents: read
-
 jobs:
-  lint:
+  check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Install LLVM/Clang for secp256k1 WASM build
+        run: sudo apt-get update && sudo apt-get install -y clang llvm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
 
-      - name: Run linter
-        run: npm run lint
+      - name: Install Trunk
+        uses: jetli/trunk-action@v0.5.0
 
-      - name: Build project
-        run: npm run build
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: |
+          cargo clippy --workspace --all-targets -- --deny warnings
+          AR=llvm-ar CC=clang cargo clippy -p bip322-web --target wasm32-unknown-unknown --all-targets -- --deny warnings
+
+      - name: Run tests
+        run: cargo test -p bip322-core
+
+      - name: Build release bundle
+        run: AR=llvm-ar CC=clang trunk build --release

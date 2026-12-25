@@ -1,0 +1,7 @@
+[package]
+name = "bip322-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bip322 = { git = "https://github.com/rust-bitcoin/bip322", rev = "58b147be0aeb16140f750c5b8df735778a18fea7" }

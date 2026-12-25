@@ -23,17 +23,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Install LLVM/Clang for secp256k1 WASM build
+        run: sudo apt-get update && sudo apt-get install -y clang llvm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk
+        uses: jetli/trunk-action@v0.5.0
 
       - name: Build project
-        run: npm run build
+        run: AR=llvm-ar CC=clang trunk build --release
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
