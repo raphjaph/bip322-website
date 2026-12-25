@@ -1,4 +1,4 @@
-use bip322_core::{VerificationResult, VerificationStatus, VerifyFormat};
+use bip322_core::{VerificationResult, VerificationStatus};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 
@@ -7,7 +7,6 @@ use crate::components::form_wrapper::FormWrapper;
 #[component]
 pub fn VerifyForm() -> impl IntoView {
     let (is_visible, set_is_visible) = signal(false);
-    let (format, set_format) = signal(VerifyFormat::Simple);
     let (address, set_address) = signal(String::new());
     let (message, set_message) = signal(String::new());
     let (signature, set_signature) = signal(String::new());
@@ -27,14 +26,8 @@ pub fn VerifyForm() -> impl IntoView {
         let addr = address.get_untracked();
         let msg = message.get_untracked();
         let sig = signature.get_untracked();
-        let outcome =
-            bip322_core::verify_with_format(format.get_untracked(), addr.trim(), &msg, sig.trim());
+        let outcome = bip322_core::verify(addr.trim(), &msg, sig.trim());
         set_result.set(Some(outcome));
-    };
-
-    let select_format = move |next: VerifyFormat| {
-        set_format.set(next);
-        set_result.set(None);
     };
 
     let has_result = Signal::derive(move || result.get().is_some());
@@ -106,55 +99,6 @@ pub fn VerifyForm() -> impl IntoView {
                                         }
                                     />
 
-                                    <div
-                                        class="format-toggle"
-                                        role="radiogroup"
-                                        aria-label="Verification format"
-                                    >
-                                        <button
-                                            type="button"
-                                            role="radio"
-                                            aria-checked=move || {
-                                                (format.get() == VerifyFormat::Simple).to_string()
-                                            }
-                                            class="common-component protocol-option"
-                                            class:protocol-option-active=move || {
-                                                format.get() == VerifyFormat::Simple
-                                            }
-                                            on:click=move |_| select_format(VerifyFormat::Simple)
-                                        >
-                                            "simple"
-                                        </button>
-                                        <button
-                                            type="button"
-                                            role="radio"
-                                            aria-checked=move || {
-                                                (format.get() == VerifyFormat::Full).to_string()
-                                            }
-                                            class="common-component protocol-option"
-                                            class:protocol-option-active=move || {
-                                                format.get() == VerifyFormat::Full
-                                            }
-                                            on:click=move |_| select_format(VerifyFormat::Full)
-                                        >
-                                            "full"
-                                        </button>
-                                        <button
-                                            type="button"
-                                            role="radio"
-                                            aria-checked=move || {
-                                                (format.get() == VerifyFormat::Legacy).to_string()
-                                            }
-                                            class="common-component protocol-option"
-                                            class:protocol-option-active=move || {
-                                                format.get() == VerifyFormat::Legacy
-                                            }
-                                            on:click=move |_| select_format(VerifyFormat::Legacy)
-                                        >
-                                            "legacy"
-                                        </button>
-                                    </div>
-
                                     {move || match result.get() {
                                         None => view! {
                                             <button
@@ -184,6 +128,13 @@ pub fn VerifyForm() -> impl IntoView {
                                                 } else {
                                                     "common-component verification-detail verification-detail-error"
                                                 };
+                                            let status_text = match (outcome.status, outcome.format)
+                                            {
+                                                (VerificationStatus::Valid, Some(fmt)) => {
+                                                    format!("valid ({})", fmt.as_str())
+                                                }
+                                                (status, _) => status.as_str().to_string(),
+                                            };
                                             view! {
                                                 <div class="result-stack">
                                                     <input
@@ -191,7 +142,7 @@ pub fn VerifyForm() -> impl IntoView {
                                                         id="verification-result"
                                                         aria-label="Verification result"
                                                         class=status_class
-                                                        prop:value=outcome.status.as_str()
+                                                        prop:value=status_text
                                                         readonly=true
                                                     />
                                                     {outcome.detail.map(|detail| {

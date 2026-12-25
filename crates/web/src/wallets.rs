@@ -97,28 +97,12 @@ impl WalletAccount {
         }
     }
 
-    pub fn is_taproot(&self) -> bool {
-        self.resolved_address_type() == "p2tr"
+    pub fn supports_legacy_signing(&self) -> bool {
+        self.resolved_address_type() == "p2pkh"
     }
 
-    pub fn supports_ecdsa(&self) -> bool {
-        !self.is_taproot()
-    }
-
-    pub fn signature_scheme(&self) -> &'static str {
-        if self.is_taproot() {
-            "schnorr"
-        } else {
-            "ecdsa"
-        }
-    }
-
-    pub fn kind_label(&self) -> String {
-        format!(
-            "{} · {}",
-            self.resolved_address_type(),
-            self.signature_scheme()
-        )
+    pub fn kind_label(&self) -> &'static str {
+        self.resolved_address_type()
     }
 }
 
@@ -255,30 +239,30 @@ mod tests {
     }
 
     #[test]
-    fn classifies_address_types_and_signature_schemes() {
+    fn classifies_address_types() {
         let taproot = acct(
             "bc1pcquvhrqv0q68t4m0hfq6tpn006qrskyc7yrqnp2uyrf2emg3wynsdjyk38",
             "P2TR",
         );
-        assert_eq!(taproot.resolved_address_type(), "p2tr");
-        assert!(!taproot.supports_ecdsa());
-        assert_eq!(taproot.kind_label(), "p2tr · schnorr");
+        assert_eq!(taproot.kind_label(), "p2tr");
+        assert!(!taproot.supports_legacy_signing());
 
         let p2sh = acct("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "p2sh");
-        assert_eq!(p2sh.resolved_address_type(), "p2sh");
-        assert!(p2sh.supports_ecdsa());
-        assert_eq!(p2sh.kind_label(), "p2sh · ecdsa");
+        assert_eq!(p2sh.kind_label(), "p2sh");
+        assert!(!p2sh.supports_legacy_signing());
+
+        let p2pkh = acct("14vV3aCHBeStb5bkenkNHbe2YAFinYdXgc", "");
+        assert_eq!(p2pkh.kind_label(), "p2pkh");
+        assert!(p2pkh.supports_legacy_signing());
 
         let inferred_wpkh = acct("bc1qqthe0hz8klx90e7stf6shclhsvqd5ly96pn53v", "");
-        assert_eq!(inferred_wpkh.resolved_address_type(), "p2wpkh");
-        assert!(inferred_wpkh.supports_ecdsa());
-        assert_eq!(inferred_wpkh.kind_label(), "p2wpkh · ecdsa");
+        assert_eq!(inferred_wpkh.kind_label(), "p2wpkh");
+        assert!(!inferred_wpkh.supports_legacy_signing());
 
         let inferred_wsh = acct(
             "bc1qw6g0rgrpuxvj4edkwtvzpmt3c5m08mhp8nuk3mrk4erufvlczp5ssdscjd",
             "",
         );
-        assert_eq!(inferred_wsh.resolved_address_type(), "p2wsh");
-        assert!(inferred_wsh.supports_ecdsa());
+        assert_eq!(inferred_wsh.kind_label(), "p2wsh");
     }
 }

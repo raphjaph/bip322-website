@@ -82,7 +82,7 @@ pub fn SignMessageForm() -> impl IntoView {
         if msg.is_empty() {
             return;
         }
-        let chosen_protocol = if acct.supports_ecdsa() {
+        let chosen_protocol = if acct.supports_legacy_signing() {
             protocol.get_untracked()
         } else {
             SignProtocol::Bip322
@@ -145,8 +145,12 @@ pub fn SignMessageForm() -> impl IntoView {
         Signal::derive(move || signed_data.get().map(|s| s.signature).unwrap_or_default());
 
     let is_signed = Signal::derive(move || signed_data.get().is_some());
-    let supports_ecdsa =
-        Signal::derive(move || selected.get().map(|a| a.supports_ecdsa()).unwrap_or(false));
+    let supports_legacy = Signal::derive(move || {
+        selected
+            .get()
+            .map(|a| a.supports_legacy_signing())
+            .unwrap_or(false)
+    });
 
     view! {
         {move || {
@@ -258,7 +262,7 @@ pub fn SignMessageForm() -> impl IntoView {
                                                     ></textarea>
                                                 </TooltipCopy>
 
-                                                <Show when=move || !is_signed.get() && supports_ecdsa.get()>
+                                                <Show when=move || !is_signed.get() && supports_legacy.get()>
                                                     <div
                                                         class="protocol-toggle"
                                                         role="radiogroup"
@@ -298,7 +302,7 @@ pub fn SignMessageForm() -> impl IntoView {
                                                                 set_protocol.set(SignProtocol::Ecdsa);
                                                             }
                                                         >
-                                                            "ecdsa (legacy)"
+                                                            "legacy"
                                                         </button>
                                                     </div>
                                                 </Show>

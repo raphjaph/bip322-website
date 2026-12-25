@@ -563,12 +563,6 @@ textarea::placeholder {
   gap: calc(var(--size) * 0.04);
 }
 
-.format-toggle {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(var(--size) * 0.04);
-}
-
 .protocol-option {
   display: inline-flex;
   align-items: center;

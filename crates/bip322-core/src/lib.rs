@@ -5,13 +5,23 @@ use base64::Engine;
 use bip322::{LockParams, Verification};
 use bitcoin::consensus;
 use bitcoin::script::{Builder, PushBytes};
-use bitcoin::{Address, PublicKey, ScriptBuf, Witness};
+use bitcoin::{Address, PublicKey, ScriptBuf, Transaction, Witness};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerifyFormat {
     Simple,
     Full,
     Legacy,
+}
+
+impl VerifyFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Simple => "simple",
+            Self::Full => "full",
+            Self::Legacy => "legacy",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +44,7 @@ impl VerificationStatus {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerificationResult {
     pub status: VerificationStatus,
+    pub format: Option<VerifyFormat>,
     pub detail: Option<String>,
 }
 
@@ -51,14 +62,16 @@ fn format_error(err: &dyn std::error::Error) -> String {
     msg
 }
 
-fn map_verification(v: Verification) -> VerificationResult {
+fn map_verification(format: VerifyFormat, v: Verification) -> VerificationResult {
     match v {
         Verification::Valid { .. } => VerificationResult {
             status: VerificationStatus::Valid,
+            format: Some(format),
             detail: None,
         },
         Verification::Inconclusive => VerificationResult {
             status: VerificationStatus::Inconclusive,
+            format: Some(format),
             detail: Some(
                 "Validator could not establish full consensus validity; proof is neither accepted nor rejected."
                     .to_string(),
@@ -66,13 +79,37 @@ fn map_verification(v: Verification) -> VerificationResult {
         },
         Verification::Invalid(err) => VerificationResult {
             status: VerificationStatus::Invalid,
+            format: Some(format),
             detail: Some(format_error(&err)),
         },
     }
 }
 
+/// Detects the BIP-322 format (`simple`, `full`, or `legacy`) from the encoded signature.
+pub fn detect_format(signature: &str) -> VerifyFormat {
+    if signature.starts_with(bip322::SIMPLE_SIGNATURE_PREFIX) {
+        return VerifyFormat::Simple;
+    }
+    if signature.starts_with(bip322::FULL_SIGNATURE_PREFIX) {
+        return VerifyFormat::Full;
+    }
+
+    if let Ok(raw) = STANDARD.decode(signature) {
+        if raw.len() == 65 {
+            return VerifyFormat::Legacy;
+        }
+        if consensus::deserialize::<Transaction>(&raw).is_ok() {
+            return VerifyFormat::Full;
+        }
+    }
+
+    VerifyFormat::Simple
+}
+
+/// Auto-detects the BIP-322 format (`simple`, `full`, or `legacy`) and verifies the proof.
 pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResult {
-    verify_with_format(VerifyFormat::Simple, address, message, signature)
+    let format = detect_format(signature);
+    verify_with_format(format, address, message, signature)
 }
 
 pub fn verify_with_format(
@@ -82,19 +119,23 @@ pub fn verify_with_format(
     signature: &str,
 ) -> VerificationResult {
     match format {
-        VerifyFormat::Simple => {
-            map_verification(bip322::verify_simple_encoded(address, message, signature))
-        }
-        VerifyFormat::Full => {
-            map_verification(bip322::verify_full_encoded(address, message, signature))
-        }
+        VerifyFormat::Simple => map_verification(
+            VerifyFormat::Simple,
+            bip322::verify_simple_encoded(address, message, signature),
+        ),
+        VerifyFormat::Full => map_verification(
+            VerifyFormat::Full,
+            bip322::verify_full_encoded(address, message, signature),
+        ),
         VerifyFormat::Legacy => match bip322::verify_legacy_encoded(address, message, signature) {
             Ok(()) => VerificationResult {
                 status: VerificationStatus::Valid,
+                format: Some(VerifyFormat::Legacy),
                 detail: None,
             },
             Err(err) => VerificationResult {
                 status: VerificationStatus::Invalid,
+                format: Some(VerifyFormat::Legacy),
                 detail: Some(format_error(&err)),
             },
         },
@@ -183,12 +224,13 @@ mod tests {
         for (address, message, signature) in cases {
             let result = verify(address, message, signature);
             assert_eq!(result.status, VerificationStatus::Valid);
+            assert_eq!(result.format, Some(VerifyFormat::Simple));
             assert_eq!(result.detail, None);
         }
     }
 
     #[test]
-    fn upgrades_xverse_p2sh_witness_to_valid_bip322_full() {
+    fn upgrades_xverse_p2sh_witness_and_auto_detects_full() {
         let address = "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY";
         let message = "hello";
         let xverse_witness = "AkcwRAIgftxN+awUPJMnz+eYHTWjWbAU1f2wiEuKDUp3a3RfyXoCIFEq/kYZ4zHMzxZQ66Tpm2MCAQ6ium54Hu53LeaW/QNlASED40LL6vwbWvyDmQPWBXlvPfrioNoA9teQlW54HJ2IJrc=";
@@ -196,8 +238,9 @@ mod tests {
         let full = upgrade_p2sh_simple_to_full(address, message, xverse_witness)
             .expect("expected valid BIP-322 Full upgrade");
 
-        let res = verify_with_format(VerifyFormat::Full, address, message, &full);
+        let res = verify(address, message, &full);
         assert_eq!(res.status, VerificationStatus::Valid);
+        assert_eq!(res.format, Some(VerifyFormat::Full));
         assert_eq!(res.detail, None);
 
         // Already-full signature returns None (not double-wrapped)
@@ -221,28 +264,32 @@ mod tests {
     }
 
     #[test]
-    fn legacy_verify_accepts_valid_p2pkh_and_rejects_p2sh() {
+    fn auto_detects_legacy_p2pkh_and_rejects_p2sh_legacy() {
         let wif = "L3VFeEujGtevx9w18HD1fhRbCH67Az2dpCymeRE1SoPK6XQtaN2k";
         let address = "14vV3aCHBeStb5bkenkNHbe2YAFinYdXgc";
         let message = "Hello World";
         let sig = bip322::sign_legacy_encoded(address, message, wif).unwrap();
 
-        let valid = verify_with_format(VerifyFormat::Legacy, address, message, &sig);
+        let valid = verify(address, message, &sig);
         assert_eq!(valid.status, VerificationStatus::Valid);
+        assert_eq!(valid.format, Some(VerifyFormat::Legacy));
         assert_eq!(valid.detail, None);
 
-        let wrong_msg = verify_with_format(VerifyFormat::Legacy, address, "wrong", &sig);
+        let wrong_msg = verify(address, "wrong", &sig);
         assert_eq!(wrong_msg.status, VerificationStatus::Invalid);
+        assert_eq!(wrong_msg.format, Some(VerifyFormat::Legacy));
         assert!(wrong_msg.detail.is_some());
 
-        let p2sh = verify_with_format(
-            VerifyFormat::Legacy,
+        let mut p2sh_bip137 = [0_u8; 65];
+        p2sh_bip137[0] = 35;
+        let p2sh = verify(
             "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY",
             "hello",
-            "IzXDoic0NCrNLLPVo2FDnMKfMTlPl8ay3Kb8D8tFv9ffOUs2c/643WG0000000000000000000000000000000=",
+            &STANDARD.encode(p2sh_bip137),
         );
         assert_eq!(p2sh.status, VerificationStatus::Invalid);
-        assert!(p2sh.detail.is_some());
+        assert_eq!(p2sh.format, Some(VerifyFormat::Legacy));
+        assert!(p2sh.detail.unwrap().contains("35"));
     }
 
     #[test]
