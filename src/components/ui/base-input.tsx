@@ -4,13 +4,13 @@ import { Input } from "@/components/ui/input";
 import { TooltipWrapper } from "@/components/TooltipWrapper";
 
 type BaseInputVariant = "default" | "verification";
-type VerificationStatusVariant = "valid" | "inconclusive" | "invalid";
+type VerificationOutcome = "valid" | "inconclusive" | "invalid" | "error";
 
 interface BaseInputProps
   extends Omit<React.ComponentPropsWithoutRef<typeof Input>, "className"> {
   className?: string;
   variant?: BaseInputVariant;
-  verificationResult?: VerificationStatusVariant;
+  verificationResult?: VerificationOutcome;
   tooltipLabel?: string;
 }
 
@@ -39,6 +39,7 @@ const BaseInput = React.forwardRef<HTMLInputElement, BaseInputProps>(
         case "inconclusive":
           return "verification-input-inconclusive";
         case "invalid":
+        case "error":
           return "verification-input-error";
       }
     };
@@ -67,4 +68,4 @@ const BaseInput = React.forwardRef<HTMLInputElement, BaseInputProps>(
 );
 
 export { BaseInput };
-export type { BaseInputProps, BaseInputVariant };
+export type { BaseInputProps, BaseInputVariant, VerificationOutcome };

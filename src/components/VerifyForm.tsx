@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import FormWrapper from "@/components/FormWrapper";
 import { BaseInput } from "@/components/ui/base-input";
 import { BaseButton } from "@/components/ui/base-button";
+import { cn } from "@/lib/utils";
 import type {
   VerificationResultState,
   VerifyFormState,
@@ -11,6 +12,7 @@ import { BaseTextarea } from "./ui/base-textarea";
 interface VerifyFormProps {
   formData: VerifyFormState;
   verificationResult: VerificationResultState | null;
+  isWasmInitialized: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onInputChange: (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -21,6 +23,7 @@ interface VerifyFormProps {
 const VerifyForm = ({
   formData,
   verificationResult,
+  isWasmInitialized,
   onSubmit,
   onInputChange,
   onReset,
@@ -55,7 +58,6 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.address}
               required
-              disabled={verificationResult !== null}
               tooltipLabel="address"
             />
 
@@ -66,7 +68,6 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.message}
               required
-              disabled={verificationResult !== null}
               tooltipLabel="message"
               variant="two-lines"
             />
@@ -79,12 +80,15 @@ const VerifyForm = ({
               onChange={onInputChange}
               data-default={formData.signature}
               required
-              disabled={verificationResult !== null}
               tooltipLabel="signature"
             />
 
             {verificationResult === null ? (
-              <BaseButton variant="default" type="submit">
+              <BaseButton
+                variant="default"
+                type="submit"
+                disabled={!isWasmInitialized}
+              >
                 verify
               </BaseButton>
             ) : (
@@ -101,11 +105,12 @@ const VerifyForm = ({
                   <div
                     id="verification-detail"
                     role="status"
-                    className={`common-component verification-detail ${
+                    className={cn(
+                      "common-component verification-detail",
                       verificationResult.status === "inconclusive"
                         ? "verification-detail-inconclusive"
                         : "verification-detail-error"
-                    }`}
+                    )}
                   >
                     {verificationResult.detail}
                   </div>

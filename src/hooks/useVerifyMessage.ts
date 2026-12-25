@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { verify, VerificationStatus } from "@/bip322.js";
+import type { VerificationOutcome } from "@/components/ui/base-input";
 
-export type VerificationOutcome = "valid" | "inconclusive" | "invalid";
+export type { VerificationOutcome };
 
 export interface VerificationResultState {
   status: VerificationOutcome;
@@ -33,10 +34,11 @@ export const useVerifyMessage = (): [VerifyFormState, VerifyMessageActions] => {
     setState(prev => ({
       ...prev,
       [e.target.id]: e.target.value,
+      verificationResult: null,
     }));
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
+  const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
@@ -77,7 +79,7 @@ export const useVerifyMessage = (): [VerifyFormState, VerifyMessageActions] => {
       setState(prev => ({
         ...prev,
         verificationResult: {
-          status: "invalid",
+          status: "error",
           detail: error instanceof Error ? error.message : "Verification failed",
         },
       }));

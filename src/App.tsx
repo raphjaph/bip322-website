@@ -8,7 +8,7 @@ import { useSignMessage } from "@/hooks/useSignMessage";
 import { useVerifyMessage } from "@/hooks/useVerifyMessage";
 
 function App() {
-  const { wasmError } = useWasmInit();
+  const { isWasmInitialized, wasmError } = useWasmInit();
   const [walletState, walletActions] = useWalletConnection();
   const [signState, signActions] = useSignMessage();
   const [verifyState, verifyActions] = useVerifyMessage();
@@ -59,6 +59,7 @@ function App() {
                 <VerifyForm
                   formData={verifyState}
                   verificationResult={verifyState.verificationResult}
+                  isWasmInitialized={isWasmInitialized}
                   onSubmit={verifyActions.handleVerify}
                   onInputChange={verifyActions.handleChange}
                   onReset={verifyActions.reset}

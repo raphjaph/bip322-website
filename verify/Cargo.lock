@@ -32,7 +32,7 @@ checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
 [[package]]
 name = "bip322"
 version = "0.0.12"
-source = "git+https://github.com/rust-bitcoin/bip322?branch=master#58b147be0aeb16140f750c5b8df735778a18fea7"
+source = "git+https://github.com/rust-bitcoin/bip322?rev=58b147be0aeb16140f750c5b8df735778a18fea7#58b147be0aeb16140f750c5b8df735778a18fea7"
 dependencies = [
  "base64",
  "bitcoin",

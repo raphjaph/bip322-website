@@ -22,10 +22,13 @@ lint: install
 clippy:
   cargo clippy --manifest-path verify/Cargo.toml --all-targets -- --deny warnings
 
+test:
+  cargo test --manifest-path verify/Cargo.toml
+
 fmt:
   cargo fmt --manifest-path verify/Cargo.toml
 
-ci: clippy build lint
+ci: clippy test build lint
   cargo fmt --manifest-path verify/Cargo.toml -- --check
 
 serve: build
