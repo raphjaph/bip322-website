@@ -1,7 +1,7 @@
 use leptos::ev;
 use leptos::prelude::*;
 
-use crate::icons::ChevronLeftIcon;
+use crate::components::form_wrapper::FormWrapper;
 
 #[component]
 pub fn Modal(
@@ -10,8 +10,9 @@ pub fn Modal(
     #[prop(into)] title: String,
     children: ChildrenFn,
 ) -> impl IntoView {
+    let title_id = format!("modal-title-{}", title.replace(' ', "-"));
     let handle = window_event_listener(ev::keydown, move |ev: web_sys::KeyboardEvent| {
-        if ev.key() == "Escape" && is_open.get() {
+        if ev.key() == "Escape" && is_open.try_get_untracked().unwrap_or(false) {
             on_close.run(());
         }
     });
@@ -19,29 +20,29 @@ pub fn Modal(
 
     view! {
         <Show when=move || is_open.get()>
-            <div class="modal-overlay" role="dialog" aria-modal="true">
-                <div class="modal-backdrop" on:click=move |_| on_close.run(())></div>
-                <div class="modal-dialog">
-                    <div class="card">
-                        <div class="card-header">
-                            <div class="card-header-inner">
-                                <button
-                                    type="button"
-                                    class="button-control"
-                                    aria-label="Close"
-                                    on:click=move |_| on_close.run(())
-                                >
-                                    <ChevronLeftIcon />
-                                </button>
-                                <h2 class="card-title">{title.clone()}</h2>
-                            </div>
-                        </div>
-                        <div class="card-content">
-                            <div class="modal-text">{children()}</div>
+            {
+                let content = children();
+                view! {
+                    <div
+                        class="modal-overlay"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby=title_id.clone()
+                    >
+                        <div class="modal-backdrop" on:click=move |_| on_close.run(())></div>
+                        <div class="modal-dialog">
+                            <FormWrapper
+                                title=title.clone()
+                                title_id=title_id.clone()
+                                on_back=on_close
+                                back_label="Close"
+                            >
+                                <div class="modal-text">{content}</div>
+                            </FormWrapper>
                         </div>
                     </div>
-                </div>
-            </div>
+                }
+            }
         </Show>
     }
 }

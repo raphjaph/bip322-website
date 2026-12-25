@@ -12,29 +12,44 @@ pub fn TooltipCopy(
     children: Children,
 ) -> impl IntoView {
     let (copied, set_copied) = signal(false);
+    let timer = StoredValue::new_local(Option::<TimeoutHandle>::None);
 
-    let on_click = move |_| {
-        if !enabled.get_untracked() {
+    on_cleanup(move || {
+        timer.update_value(|slot| {
+            if let Some(handle) = slot.take() {
+                handle.clear();
+            }
+        });
+    });
+
+    let trigger_copy = move || {
+        if !enabled.try_get_untracked().unwrap_or(false) {
             return;
         }
-        let text = value.get_untracked();
+        let text = value.try_get_untracked().unwrap_or_default();
         if text.is_empty() {
             return;
         }
         let Some(win) = web_sys::window() else {
             return;
         };
-        let clipboard = win.navigator().clipboard();
-        let promise = clipboard.write_text(&text);
+        let promise = win.navigator().clipboard().write_text(&text);
         spawn_local(async move {
-            if JsFuture::from(promise).await.is_ok() {
+            if JsFuture::from(promise).await.is_ok() && !set_copied.is_disposed() {
                 set_copied.set(true);
-                set_timeout(
-                    move || {
-                        set_copied.set(false);
-                    },
-                    Duration::from_secs(2),
-                );
+                timer.update_value(|slot| {
+                    if let Some(prev) = slot.take() {
+                        prev.clear();
+                    }
+                    if let Ok(handle) = set_timeout_with_handle(
+                        move || {
+                            let _ = set_copied.try_set(false);
+                        },
+                        Duration::from_secs(2),
+                    ) {
+                        *slot = Some(handle);
+                    }
+                });
             }
         });
     };
@@ -58,7 +73,16 @@ pub fn TooltipCopy(
             class="tooltip-wrapper"
             class:copy-clickable=move || enabled.get()
             class:tooltip-open=move || copied.get()
-            on:click=on_click
+            role=move || enabled.get().then_some("button")
+            tabindex=move || enabled.get().then_some(0)
+            aria-label=move || enabled.get().then(|| tooltip_text.get())
+            on:click=move |_| trigger_copy()
+            on:keydown=move |ev: web_sys::KeyboardEvent| {
+                if enabled.get_untracked() && (ev.key() == "Enter" || ev.key() == " ") {
+                    ev.prevent_default();
+                    trigger_copy();
+                }
+            }
         >
             <div class="tooltip-wrapper-inner" class:copy-enabled=move || enabled.get()>
                 {children()}

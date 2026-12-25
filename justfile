@@ -1,6 +1,11 @@
 # On macOS, Homebrew LLVM is needed to compile secp256k1-sys C code to wasm32.
-cc := if os() == "macos" { "/opt/homebrew/opt/llvm/bin/clang" } else { "clang" }
-ar := if os() == "macos" { "/opt/homebrew/opt/llvm/bin/llvm-ar" } else { "llvm-ar" }
+llvm_bin := if os() == "macos" {
+  `brew --prefix llvm 2>/dev/null || echo /opt/homebrew/opt/llvm` + "/bin/"
+} else {
+  ""
+}
+cc := env("CC", llvm_bin + "clang")
+ar := env("AR", llvm_bin + "llvm-ar")
 
 build:
   AR={{ar}} CC={{cc}} trunk build --release
@@ -14,6 +19,7 @@ clippy:
 
 test:
   cargo test -p bip322-core
+  node --test crates/web/js/wallets.test.mjs
 
 fmt:
   cargo fmt --all

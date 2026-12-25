@@ -5,10 +5,12 @@ use crate::icons::{ChevronLeftIcon, RotateCcwIcon};
 #[component]
 pub fn FormWrapper(
     #[prop(into)] title: String,
+    #[prop(optional, into)] title_id: Option<String>,
     #[prop(optional, into)] on_back: Option<Callback<()>>,
     #[prop(optional, into)] on_reset: Option<Callback<()>>,
     #[prop(into, default = Signal::derive(|| true))] show_back: Signal<bool>,
     #[prop(into, default = Signal::derive(|| false))] show_reset: Signal<bool>,
+    #[prop(into, default = "Back".to_string())] back_label: String,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -37,7 +39,7 @@ pub fn FormWrapper(
                                     <button
                                         type="button"
                                         class="button-control"
-                                        aria-label="Back"
+                                        aria-label=back_label.clone()
                                         on:click=move |_| back_cb.run(())
                                     >
                                         <ChevronLeftIcon />
@@ -48,7 +50,9 @@ pub fn FormWrapper(
                         }
                         ().into_any()
                     }}
-                    <h2 class="card-title">{title}</h2>
+                    <h2 id=title_id class="card-title">
+                        {title}
+                    </h2>
                 </div>
             </div>
             <div class="card-content">{children()}</div>

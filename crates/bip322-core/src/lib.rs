@@ -140,6 +140,18 @@ mod tests {
         );
         assert_eq!(empty_witness.status, VerificationStatus::Invalid);
         assert_eq!(empty_witness.detail.as_deref(), Some("Witness empty"));
+
+        let empty_inputs = verify("", "", "");
+        assert_eq!(empty_inputs.status, VerificationStatus::Invalid);
+        assert!(empty_inputs.detail.is_some());
+
+        // Whitespace in the message is cryptographically significant and must not be trimmed.
+        let trailing_space_msg = verify(
+            "bc1qqthe0hz8klx90e7stf6shclhsvqd5ly96pn53v",
+            "2V6TUTMSH4VQ3Z7WZWKYD7DFNH ",
+            "AkgwRQIhALC6hdfxNy1n45d7UXSskRBdfZW0Al259E1kDMpipdYkAiAJPfZqb+WurZuf1apU5xeE6Igui9dvt5tihQLDvxlY1AEhAqbnruyo677ktQjio7XOchO3w51Dh9AbRVngha5jtNfT",
+        );
+        assert_eq!(trailing_space_msg.status, VerificationStatus::Invalid);
     }
 
     #[test]

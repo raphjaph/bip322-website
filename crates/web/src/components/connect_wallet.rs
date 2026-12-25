@@ -8,6 +8,13 @@ use crate::components::modal::Modal;
 use crate::icons::WalletIcon;
 use crate::wallets::{self, WalletAccount, WalletId};
 
+fn detect_wallets() -> Vec<WalletId> {
+    WalletId::ALL
+        .into_iter()
+        .filter(|&w| wallets::is_installed(w))
+        .collect()
+}
+
 #[component]
 pub fn ConnectWalletForm(
     #[prop(into)] on_back: Callback<()>,
@@ -16,24 +23,29 @@ pub fn ConnectWalletForm(
     let (sparrow_open, set_sparrow_open) = signal(false);
     let (connecting, set_connecting) = signal(false);
     let (error, set_error) = signal(Option::<String>::None);
-
-    let (has_xverse, set_has_xverse) = signal(wallets::is_installed(WalletId::Xverse));
-    let (has_phantom, set_has_phantom) = signal(wallets::is_installed(WalletId::Phantom));
-
-    let refresh_wallets = move || {
-        set_has_xverse.set(wallets::is_installed(WalletId::Xverse));
-        set_has_phantom.set(wallets::is_installed(WalletId::Phantom));
-    };
+    let (available_wallets, set_available_wallets) = signal(detect_wallets());
 
     // Browser extensions occasionally inject their providers shortly after initial load.
-    set_timeout(refresh_wallets, Duration::from_millis(400));
-    set_timeout(refresh_wallets, Duration::from_millis(1200));
-
-    let is_wallet_available = move |wallet: WalletId| match wallet {
-        WalletId::Xverse => has_xverse.get(),
-        WalletId::Phantom => has_phantom.get(),
-        WalletId::Sparrow => false,
-    };
+    let timers: Vec<TimeoutHandle> = [400_u64, 1200_u64]
+        .into_iter()
+        .filter_map(|ms| {
+            set_timeout_with_handle(
+                move || {
+                    let _ = set_available_wallets.try_set(detect_wallets());
+                },
+                Duration::from_millis(ms),
+            )
+            .ok()
+        })
+        .collect();
+    let timers = StoredValue::new_local(timers);
+    on_cleanup(move || {
+        timers.update_value(|handles| {
+            for handle in handles.drain(..) {
+                handle.clear();
+            }
+        });
+    });
 
     let handle_connect = move |wallet: WalletId| {
         if connecting.get_untracked() {
@@ -42,15 +54,14 @@ pub fn ConnectWalletForm(
         set_error.set(None);
         set_connecting.set(true);
         spawn_local(async move {
-            match wallets::connect(wallet).await {
-                Ok(account) => {
-                    set_connecting.set(false);
-                    on_connected.run(account);
-                }
-                Err(msg) => {
-                    set_connecting.set(false);
-                    set_error.set(Some(msg));
-                }
+            let outcome = wallets::connect(wallet).await;
+            if set_connecting.is_disposed() {
+                return;
+            }
+            set_connecting.set(false);
+            match outcome {
+                Ok(account) => on_connected.run(account),
+                Err(msg) => set_error.set(Some(msg)),
             }
         });
     };
@@ -82,7 +93,9 @@ pub fn ConnectWalletForm(
                                     } else {
                                         view! {
                                             {move || {
-                                                if is_wallet_available(wallet) {
+                                                let available =
+                                                    available_wallets.with(|ws| ws.contains(&wallet));
+                                                if available {
                                                     view! {
                                                         <button
                                                             type="button"

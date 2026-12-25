@@ -21,11 +21,12 @@ pub fn VerifyForm() -> impl IntoView {
 
     let handle_submit = move |ev: SubmitEvent| {
         ev.prevent_default();
-        let outcome = bip322_core::verify(
-            &address.get_untracked(),
-            &message.get_untracked(),
-            &signature.get_untracked(),
-        );
+        // Trim accidental copy-paste whitespace on address & signature only;
+        // message bytes are cryptographically significant and must never be trimmed.
+        let addr = address.get_untracked();
+        let msg = message.get_untracked();
+        let sig = signature.get_untracked();
+        let outcome = bip322_core::verify(addr.trim(), &msg, sig.trim());
         set_result.set(Some(outcome));
     };
 
@@ -62,6 +63,7 @@ pub fn VerifyForm() -> impl IntoView {
                                         id="address"
                                         class="common-component common-input"
                                         placeholder="address"
+                                        aria-label="Bitcoin address"
                                         required=true
                                         prop:value=address
                                         on:input=move |ev| {
@@ -74,6 +76,7 @@ pub fn VerifyForm() -> impl IntoView {
                                         id="message"
                                         class="common-component common-textarea two-lines"
                                         placeholder="message"
+                                        aria-label="Message"
                                         required=true
                                         prop:value=message
                                         on:input=move |ev| {
@@ -87,6 +90,7 @@ pub fn VerifyForm() -> impl IntoView {
                                         id="signature"
                                         class="common-component common-input"
                                         placeholder="signature"
+                                        aria-label="Signature"
                                         required=true
                                         prop:value=signature
                                         on:input=move |ev| {
@@ -117,20 +121,19 @@ pub fn VerifyForm() -> impl IntoView {
                                                     "common-component verification-input verification-input-error"
                                                 }
                                             };
-                                            let detail_class = match outcome.status {
-                                                VerificationStatus::Inconclusive => {
+                                            let detail_class =
+                                                if outcome.status == VerificationStatus::Inconclusive
+                                                {
                                                     "common-component verification-detail verification-detail-inconclusive"
-                                                }
-                                                VerificationStatus::Valid
-                                                | VerificationStatus::Invalid => {
+                                                } else {
                                                     "common-component verification-detail verification-detail-error"
-                                                }
-                                            };
+                                                };
                                             view! {
                                                 <div class="result-stack">
                                                     <input
                                                         type="text"
                                                         id="verification-result"
+                                                        aria-label="Verification result"
                                                         class=status_class
                                                         prop:value=outcome.status.as_str()
                                                         readonly=true

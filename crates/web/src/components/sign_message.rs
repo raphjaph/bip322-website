@@ -22,8 +22,11 @@ pub fn SignMessageForm() -> impl IntoView {
     let (signed_data, set_signed_data) = signal(Option::<SignedData>::None);
     let (signing, set_signing) = signal(false);
     let (error, set_error) = signal(Option::<String>::None);
+    let (request_gen, set_request_gen) = signal(0_u64);
 
     let reset_sign = move || {
+        set_request_gen.update(|g| *g = g.wrapping_add(1));
+        set_signing.set(false);
         set_message.set(String::new());
         set_signed_data.set(None);
         set_error.set(None);
@@ -46,23 +49,27 @@ pub fn SignMessageForm() -> impl IntoView {
         if msg.is_empty() {
             return;
         }
+        let req_id = request_gen.get_untracked().wrapping_add(1);
+        set_request_gen.set(req_id);
         set_error.set(None);
         set_signing.set(true);
         spawn_local(async move {
-            match wallets::sign_message(acct.wallet, &acct.address, &msg, SignProtocol::Bip322)
-                .await
-            {
+            let outcome =
+                wallets::sign_message(acct.wallet, &acct.address, &msg, SignProtocol::Bip322).await;
+            if request_gen.try_get_untracked() != Some(req_id) {
+                return;
+            }
+            set_signing.set(false);
+            match outcome {
                 Ok(signature) => {
                     set_signed_data.set(Some(SignedData {
                         address: acct.address,
                         message: msg,
                         signature,
                     }));
-                    set_signing.set(false);
                 }
                 Err(err) => {
                     set_error.set(Some(err));
-                    set_signing.set(false);
                 }
             }
         });
@@ -136,6 +143,7 @@ pub fn SignMessageForm() -> impl IntoView {
                                                         type="text"
                                                         class="common-component common-input"
                                                         placeholder="connected wallet"
+                                                        aria-label="Connected wallet address"
                                                         prop:value=displayed_address
                                                         disabled=true
                                                     />
@@ -149,6 +157,7 @@ pub fn SignMessageForm() -> impl IntoView {
                                                     <textarea
                                                         class="common-component common-textarea three-lines"
                                                         placeholder="message"
+                                                        aria-label="Message to sign"
                                                         required=true
                                                         prop:value=displayed_message
                                                         disabled=is_signed
@@ -172,6 +181,7 @@ pub fn SignMessageForm() -> impl IntoView {
                                                                     type="text"
                                                                     class="common-component common-input"
                                                                     placeholder="signature"
+                                                                    aria-label="Signature"
                                                                     prop:value=displayed_signature
                                                                     disabled=true
                                                                 />

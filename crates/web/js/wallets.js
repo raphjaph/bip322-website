@@ -32,10 +32,13 @@ async function xverseRequest(provider, method, params) {
   const resp = await provider.request(method, params);
   if (resp?.error) {
     const code = resp.error.code;
-    if (code === -32000 || code === 4001) {
-      throw new Error("User rejected the request");
-    }
-    throw new Error(resp.error.message || `Xverse error (${method})`);
+    const err = new Error(
+      code === -32000 || code === 4001
+        ? "User rejected the request"
+        : resp.error.message || `Xverse error (${method})`
+    );
+    err.code = code;
+    throw err;
   }
   if (resp && resp.result !== undefined) {
     return resp.result;
@@ -78,7 +81,10 @@ export async function connectWallet(walletId) {
         });
       } catch (err) {
         // Fallback for older Xverse versions exposing getAddresses
-        if (String(err?.message || "").includes("not found")) {
+        if (
+          err?.code === -32601 ||
+          /not found/i.test(String(err?.message || ""))
+        ) {
           const res = await xverseRequest(provider, "getAddresses", {
             purposes: ["ordinals", "payment"],
             message: "Connect to bip322.rs",

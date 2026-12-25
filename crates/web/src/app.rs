@@ -5,7 +5,8 @@ use crate::components::verify_form::VerifyForm;
 
 #[component]
 pub fn App() -> impl IntoView {
-    let reload = move |_| {
+    let reload = move |ev: web_sys::MouseEvent| {
+        ev.prevent_default();
         if let Some(win) = web_sys::window() {
             let _ = win.location().reload();
         }
@@ -15,7 +16,11 @@ pub fn App() -> impl IntoView {
         <div class="page">
             <header class="hero">
                 <div class="hero-inner">
-                    <h1 on:click=reload>"bip322"</h1>
+                    <h1>
+                        <a href="." on:click=reload>
+                            "bip322"
+                        </a>
+                    </h1>
                 </div>
             </header>
 
@@ -33,7 +38,7 @@ pub fn App() -> impl IntoView {
             </main>
 
             <footer class="footer">
-                <nav class="footer-nav">
+                <nav class="footer-nav" aria-label="External links">
                     <div class="footer-links">
                         <a
                             class="button-nav"

@@ -52,7 +52,7 @@ pub fn WalletIcon(wallet: WalletId) -> impl IntoView {
         }
         .into_any(),
         WalletId::Sparrow => view! {
-            <img src="/assets/sparrow.svg" alt="Sparrow" width="32" height="32" />
+            <img src="assets/sparrow.svg" alt="Sparrow" width="32" height="32" />
         }
         .into_any(),
     }
