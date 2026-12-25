@@ -512,7 +512,7 @@ textarea::placeholder {
   color: hsl(var(--dark-1));
 }
 
-/* Address picker & protocol toggle */
+/* Address picker */
 
 .address-option {
   display: flex;
@@ -555,30 +555,6 @@ textarea::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
   width: 100%;
-}
-
-.protocol-toggle {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(var(--size) * 0.04);
-}
-
-.protocol-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(var(--font-sm) * 0.75) calc(var(--font-sm) * 0.5);
-  font-size: var(--font-xs);
-  color: hsl(var(--primary) / 0.8);
-  text-shadow: var(--glow-sm);
-}
-
-.protocol-option:hover:not(:disabled),
-.protocol-option-active {
-  background-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  box-shadow: var(--glow-lg);
-  text-shadow: var(--fuzz);
 }
 
 .button-control {

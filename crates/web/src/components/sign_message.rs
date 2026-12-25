@@ -19,7 +19,6 @@ pub fn SignMessageForm() -> impl IntoView {
     let (is_visible, set_is_visible) = signal(false);
     let (accounts, set_accounts) = signal(Vec::<WalletAccount>::new());
     let (selected, set_selected) = signal(Option::<WalletAccount>::None);
-    let (protocol, set_protocol) = signal(SignProtocol::Bip322);
     let (message, set_message) = signal(String::new());
     let (signed_data, set_signed_data) = signal(Option::<SignedData>::None);
     let (signing, set_signing) = signal(false);
@@ -38,12 +37,10 @@ pub fn SignMessageForm() -> impl IntoView {
         reset_sign();
         set_selected.set(None);
         set_accounts.set(Vec::new());
-        set_protocol.set(SignProtocol::Bip322);
     };
 
     let select_account = move |acct: WalletAccount| {
         reset_sign();
-        set_protocol.set(SignProtocol::Bip322);
         set_selected.set(Some(acct));
     };
 
@@ -61,7 +58,6 @@ pub fn SignMessageForm() -> impl IntoView {
 
     let handle_back_from_sign = move |_| {
         reset_sign();
-        set_protocol.set(SignProtocol::Bip322);
         if accounts.with_untracked(|a| a.len() > 1) {
             set_selected.set(None);
         } else {
@@ -82,18 +78,13 @@ pub fn SignMessageForm() -> impl IntoView {
         if msg.is_empty() {
             return;
         }
-        let chosen_protocol = if acct.supports_legacy_signing() {
-            protocol.get_untracked()
-        } else {
-            SignProtocol::Bip322
-        };
         let req_id = request_gen.get_untracked().wrapping_add(1);
         set_request_gen.set(req_id);
         set_error.set(None);
         set_signing.set(true);
         spawn_local(async move {
             let outcome =
-                wallets::sign_message(acct.wallet, &acct.address, &msg, chosen_protocol).await;
+                wallets::sign_message(acct.wallet, &acct.address, &msg, SignProtocol::Bip322).await;
             if request_gen.try_get_untracked() != Some(req_id) {
                 return;
             }
@@ -102,16 +93,12 @@ pub fn SignMessageForm() -> impl IntoView {
                 Ok(raw_signature) => {
                     // Xverse emits a non-standard simple witness for P2SH-P2WPKH (`3...`)
                     // addresses; upgrade it to a spec-compliant BIP-322 Full transaction.
-                    let signature = if chosen_protocol == SignProtocol::Bip322 {
-                        bip322_core::upgrade_p2sh_simple_to_full(
-                            &acct.address,
-                            &msg,
-                            &raw_signature,
-                        )
-                        .unwrap_or(raw_signature)
-                    } else {
-                        raw_signature
-                    };
+                    let signature = bip322_core::upgrade_p2sh_simple_to_full(
+                        &acct.address,
+                        &msg,
+                        &raw_signature,
+                    )
+                    .unwrap_or(raw_signature);
                     set_signed_data.set(Some(SignedData {
                         address: acct.address,
                         message: msg,
@@ -145,12 +132,6 @@ pub fn SignMessageForm() -> impl IntoView {
         Signal::derive(move || signed_data.get().map(|s| s.signature).unwrap_or_default());
 
     let is_signed = Signal::derive(move || signed_data.get().is_some());
-    let supports_legacy = Signal::derive(move || {
-        selected
-            .get()
-            .map(|a| a.supports_legacy_signing())
-            .unwrap_or(false)
-    });
 
     view! {
         {move || {
@@ -261,51 +242,6 @@ pub fn SignMessageForm() -> impl IntoView {
                                                         }
                                                     ></textarea>
                                                 </TooltipCopy>
-
-                                                <Show when=move || !is_signed.get() && supports_legacy.get()>
-                                                    <div
-                                                        class="protocol-toggle"
-                                                        role="radiogroup"
-                                                        aria-label="Signature protocol"
-                                                    >
-                                                        <button
-                                                            type="button"
-                                                            role="radio"
-                                                            aria-checked=move || {
-                                                                (protocol.get() == SignProtocol::Bip322)
-                                                                    .to_string()
-                                                            }
-                                                            class="common-component protocol-option"
-                                                            class:protocol-option-active=move || {
-                                                                protocol.get() == SignProtocol::Bip322
-                                                            }
-                                                            disabled=move || signing.get()
-                                                            on:click=move |_| {
-                                                                set_protocol.set(SignProtocol::Bip322);
-                                                            }
-                                                        >
-                                                            "bip-322"
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            role="radio"
-                                                            aria-checked=move || {
-                                                                (protocol.get() == SignProtocol::Ecdsa)
-                                                                    .to_string()
-                                                            }
-                                                            class="common-component protocol-option"
-                                                            class:protocol-option-active=move || {
-                                                                protocol.get() == SignProtocol::Ecdsa
-                                                            }
-                                                            disabled=move || signing.get()
-                                                            on:click=move |_| {
-                                                                set_protocol.set(SignProtocol::Ecdsa);
-                                                            }
-                                                        >
-                                                            "legacy"
-                                                        </button>
-                                                    </div>
-                                                </Show>
 
                                                 {move || {
                                                     if is_signed.get() {

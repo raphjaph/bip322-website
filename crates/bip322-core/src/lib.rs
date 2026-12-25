@@ -85,8 +85,21 @@ fn map_verification(format: VerifyFormat, v: Verification) -> VerificationResult
     }
 }
 
-/// Detects the BIP-322 format (`simple`, `full`, or `legacy`) from the encoded signature.
-pub fn detect_format(signature: &str) -> VerifyFormat {
+/// Pre-decode Base64 size cap for format auto-detection (comfortably above a
+/// max-weight 400 KB BIP-322 Full transaction encoded in Base64).
+const MAX_DETECT_ENCODED_LEN: usize = 600_000;
+
+/// Pre-decode Base64 size cap for a 2-item P2SH-P2WPKH witness (~107 raw bytes / ~144 Base64 chars).
+const MAX_P2SH_SIMPLE_ENCODED_LEN: usize = 256;
+
+fn is_native_segwit_address(address: &str) -> bool {
+    Address::from_str(address)
+        .map(|a| a.assume_checked().script_pubkey().is_witness_program())
+        .unwrap_or(false)
+}
+
+/// Detects the BIP-322 format (`simple`, `full`, or `legacy`) from the address and encoded signature.
+pub fn detect_format(address: &str, signature: &str) -> VerifyFormat {
     if signature.starts_with(bip322::SIMPLE_SIGNATURE_PREFIX) {
         return VerifyFormat::Simple;
     }
@@ -94,12 +107,19 @@ pub fn detect_format(signature: &str) -> VerifyFormat {
         return VerifyFormat::Full;
     }
 
-    if let Ok(raw) = STANDARD.decode(signature) {
-        if raw.len() == 65 {
-            return VerifyFormat::Legacy;
-        }
-        if consensus::deserialize::<Transaction>(&raw).is_ok() {
-            return VerifyFormat::Full;
+    if signature.len() <= MAX_DETECT_ENCODED_LEN {
+        if let Ok(raw) = STANDARD.decode(signature) {
+            if raw.len() == 65 {
+                if is_native_segwit_address(address)
+                    && consensus::deserialize::<Witness>(&raw).is_ok()
+                {
+                    return VerifyFormat::Simple;
+                }
+                return VerifyFormat::Legacy;
+            }
+            if consensus::deserialize::<Transaction>(&raw).is_ok() {
+                return VerifyFormat::Full;
+            }
         }
     }
 
@@ -108,7 +128,7 @@ pub fn detect_format(signature: &str) -> VerifyFormat {
 
 /// Auto-detects the BIP-322 format (`simple`, `full`, or `legacy`) and verifies the proof.
 pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResult {
-    let format = detect_format(signature);
+    let format = detect_format(address, signature);
     verify_with_format(format, address, message, signature)
 }
 
@@ -153,6 +173,10 @@ pub fn upgrade_p2sh_simple_to_full(
     message: &str,
     signature: &str,
 ) -> Option<String> {
+    if signature.len() > MAX_P2SH_SIMPLE_ENCODED_LEN {
+        return None;
+    }
+
     let parsed_addr = Address::from_str(address).ok()?.assume_checked();
     if !parsed_addr.script_pubkey().is_p2sh() {
         return None;
@@ -290,6 +314,49 @@ mod tests {
         assert_eq!(p2sh.status, VerificationStatus::Invalid);
         assert_eq!(p2sh.format, Some(VerifyFormat::Legacy));
         assert!(p2sh.detail.unwrap().contains("35"));
+    }
+
+    #[test]
+    fn detects_prefixed_simple_and_full_signatures() {
+        let simple_prefixed = format!(
+            "{}AUB6B2Rbupzua8LTQIF06516wzl+cwKy1be8RgoiW0riyXdKwe6GTz/5Hnb37m67pJwIKCh+D5jDueG6KpvYpmu8",
+            bip322::SIMPLE_SIGNATURE_PREFIX
+        );
+        let simple_res = verify(
+            "bc1pcquvhrqv0q68t4m0hfq6tpn006qrskyc7yrqnp2uyrf2emg3wynsdjyk38",
+            "PURVOQ544B6HUATVBJZN5EZJUU",
+            &simple_prefixed,
+        );
+        assert_eq!(simple_res.status, VerificationStatus::Valid);
+        assert_eq!(simple_res.format, Some(VerifyFormat::Simple));
+
+        let full = upgrade_p2sh_simple_to_full(
+            "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY",
+            "hello",
+            "AkcwRAIgftxN+awUPJMnz+eYHTWjWbAU1f2wiEuKDUp3a3RfyXoCIFEq/kYZ4zHMzxZQ66Tpm2MCAQ6ium54Hu53LeaW/QNlASED40LL6vwbWvyDmQPWBXlvPfrioNoA9teQlW54HJ2IJrc=",
+        )
+        .unwrap();
+        let full_prefixed = format!("{}{}", bip322::FULL_SIGNATURE_PREFIX, full);
+        let full_res = verify(
+            "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY",
+            "hello",
+            &full_prefixed,
+        );
+        assert_eq!(full_res.status, VerificationStatus::Valid);
+        assert_eq!(full_res.format, Some(VerifyFormat::Full));
+    }
+
+    #[test]
+    fn sixty_five_byte_segwit_witness_is_not_misclassified_as_legacy() {
+        // 1 witness item of 63 bytes => 1 + 1 + 63 = 65 bytes total.
+        let mut witness = Witness::new();
+        witness.push([0xab_u8; 63]);
+        let encoded = STANDARD.encode(consensus::serialize(&witness));
+        assert_eq!(STANDARD.decode(&encoded).unwrap().len(), 65);
+
+        let res = verify("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs", "hello", &encoded);
+        assert_eq!(res.format, Some(VerifyFormat::Simple));
+        assert_eq!(res.status, VerificationStatus::Inconclusive);
     }
 
     #[test]

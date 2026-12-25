@@ -38,6 +38,7 @@ impl WalletId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum SignProtocol {
     Bip322,
     Ecdsa,
@@ -95,10 +96,6 @@ impl WalletAccount {
         } else {
             "address"
         }
-    }
-
-    pub fn supports_legacy_signing(&self) -> bool {
-        self.resolved_address_type() == "p2pkh"
     }
 
     pub fn kind_label(&self) -> &'static str {
@@ -245,19 +242,15 @@ mod tests {
             "P2TR",
         );
         assert_eq!(taproot.kind_label(), "p2tr");
-        assert!(!taproot.supports_legacy_signing());
 
         let p2sh = acct("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "p2sh");
         assert_eq!(p2sh.kind_label(), "p2sh");
-        assert!(!p2sh.supports_legacy_signing());
 
         let p2pkh = acct("14vV3aCHBeStb5bkenkNHbe2YAFinYdXgc", "");
         assert_eq!(p2pkh.kind_label(), "p2pkh");
-        assert!(p2pkh.supports_legacy_signing());
 
         let inferred_wpkh = acct("bc1qqthe0hz8klx90e7stf6shclhsvqd5ly96pn53v", "");
         assert_eq!(inferred_wpkh.kind_label(), "p2wpkh");
-        assert!(!inferred_wpkh.supports_legacy_signing());
 
         let inferred_wsh = acct(
             "bc1qw6g0rgrpuxvj4edkwtvzpmt3c5m08mhp8nuk3mrk4erufvlczp5ssdscjd",
