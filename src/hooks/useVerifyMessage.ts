@@ -1,11 +1,19 @@
 import { useState } from 'react';
-import { verify } from "@/bip322.js";
+import { verify, VerificationStatus } from "@/bip322.js";
+import type { VerificationOutcome } from "@/components/ui/base-input";
+
+export type { VerificationOutcome };
+
+export interface VerificationResultState {
+  status: VerificationOutcome;
+  detail: string | null;
+}
 
 export interface VerifyFormState {
   address: string;
   message: string;
   signature: string;
-  verificationResult: string | null;
+  verificationResult: VerificationResultState | null;
 }
 
 interface VerifyMessageActions {
@@ -26,23 +34,54 @@ export const useVerifyMessage = (): [VerifyFormState, VerifyMessageActions] => {
     setState(prev => ({
       ...prev,
       [e.target.id]: e.target.value,
+      verificationResult: null,
     }));
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
+  const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const result = verify(state.address, state.message, state.signature);
+      let verificationResult: VerificationResultState;
+      try {
+        switch (result.status) {
+          case VerificationStatus.Valid:
+            verificationResult = {
+              status: "valid",
+              detail: null,
+            };
+            break;
+          case VerificationStatus.Inconclusive:
+            verificationResult = {
+              status: "inconclusive",
+              detail:
+                "Validator could not establish full consensus validity; proof is neither accepted nor rejected.",
+            };
+            break;
+          case VerificationStatus.Invalid:
+            verificationResult = {
+              status: "invalid",
+              detail: result.error ?? "Proof failed verification.",
+            };
+            break;
+        }
+      } finally {
+        result.free();
+      }
+
       setState(prev => ({
         ...prev,
-        verificationResult: result.toString(),
+        verificationResult,
       }));
     } catch (error) {
       console.error("Verification failed:", error);
       setState(prev => ({
         ...prev,
-        verificationResult: "Verification failed",
+        verificationResult: {
+          status: "error",
+          detail: error instanceof Error ? error.message : "Verification failed",
+        },
       }));
     }
   };

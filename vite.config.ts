@@ -1,18 +1,15 @@
 import path from "path";
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import wasm from 'vite-plugin-wasm';
-import topLevelAwait from 'vite-plugin-top-level-await';
 
 export default defineConfig({
   root: "src",
   build: {
-    outDir: '../dist'
+    outDir: '../dist',
+    emptyOutDir: true
   },
   plugins: [
-    react(),
-    wasm(),
-    topLevelAwait()
+    react()
   ],
   optimizeDeps: {
     exclude: ['@omnisat/lasereyes']
