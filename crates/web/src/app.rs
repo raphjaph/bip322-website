@@ -3,8 +3,18 @@ use leptos::prelude::*;
 use crate::components::sign_message::SignMessageForm;
 use crate::components::verify_form::VerifyForm;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifyRequest {
+    pub seq: u64,
+    pub address: String,
+    pub message: String,
+    pub signature: String,
+}
+
 #[component]
 pub fn App() -> impl IntoView {
+    let (verify_request, set_verify_request) = signal(Option::<VerifyRequest>::None);
+
     let reload = move |ev: web_sys::MouseEvent| {
         ev.prevent_default();
         if let Some(win) = web_sys::window() {
@@ -28,10 +38,12 @@ pub fn App() -> impl IntoView {
                 <div class="main-inner">
                     <div class="main-columns">
                         <div class="main-col main-col-sign">
-                            <SignMessageForm />
+                            <SignMessageForm
+                                on_verify=move |req| set_verify_request.set(Some(req))
+                            />
                         </div>
                         <div class="main-col main-col-verify">
-                            <VerifyForm />
+                            <VerifyForm prefill=verify_request />
                         </div>
                     </div>
                 </div>

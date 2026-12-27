@@ -93,11 +93,11 @@ export async function signWalletMessage(walletId, address, message, protocol) {
     case "xverse": {
       const provider = getXverseProvider();
       if (!provider) throw new Error("Xverse wallet is not installed");
-      const result = await xverseRequest(provider, "signMessage", {
-        address,
-        message,
-        protocol: protocol || "BIP322",
-      });
+      const params = { address, message };
+      if (protocol) {
+        params.protocol = protocol;
+      }
+      const result = await xverseRequest(provider, "signMessage", params);
       if (!result?.signature) {
         throw new Error("Xverse did not return a signature");
       }

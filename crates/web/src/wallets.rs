@@ -38,17 +38,36 @@ impl WalletId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum SignProtocol {
+    Default,
     Bip322,
     Ecdsa,
 }
 
 impl SignProtocol {
-    pub fn as_str(self) -> &'static str {
+    pub const ALL: [Self; 3] = [Self::Default, Self::Bip322, Self::Ecdsa];
+
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Bip322 => "BIP322",
-            Self::Ecdsa => "ECDSA",
+            Self::Default => "default",
+            Self::Bip322 => "bip322",
+            Self::Ecdsa => "ecdsa",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Default => "Omit protocol parameter (wallet default)",
+            Self::Bip322 => "Request BIP322 via signMessage",
+            Self::Ecdsa => "Request ECDSA (BIP-137) via signMessage",
+        }
+    }
+
+    pub fn rpc_protocol(self) -> Option<&'static str> {
+        match self {
+            Self::Default => None,
+            Self::Bip322 => Some("BIP322"),
+            Self::Ecdsa => Some("ECDSA"),
         }
     }
 }
@@ -116,7 +135,7 @@ extern "C" {
         wallet_id: &str,
         address: &str,
         message: &str,
-        protocol: &str,
+        protocol: Option<&str>,
     ) -> Promise;
 
     #[wasm_bindgen(js_name = signWalletPsbt)]
@@ -192,7 +211,7 @@ pub async fn sign_message(
         wallet.id(),
         address,
         message,
-        protocol.as_str(),
+        protocol.rpc_protocol(),
     ))
     .await
     .map_err(format_js_error)?;

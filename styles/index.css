@@ -557,6 +557,49 @@ textarea::placeholder {
   width: 100%;
 }
 
+/* Protocol picker */
+
+.protocol-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--size) * 0.03);
+  width: 100%;
+}
+
+.protocol-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--font-sm) * 0.65) calc(var(--font-sm) * 0.3);
+  font-size: calc(var(--font-xs) * 0.9);
+  color: hsl(var(--primary) / 0.75);
+  text-shadow: var(--glow-sm);
+  white-space: nowrap;
+}
+
+.protocol-option:hover:not(:disabled) {
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--primary));
+}
+
+.protocol-option-active,
+.protocol-option-active:hover:not(:disabled),
+.protocol-option-active:disabled {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  text-shadow: var(--fuzz);
+  opacity: 1;
+}
+
+.protocol-option:disabled:not(.protocol-option-active) {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.protocol-option:disabled:not(.protocol-option-active):hover {
+  box-shadow: var(--glow);
+}
+
 .button-control {
   position: absolute;
   left: 0;
