@@ -355,11 +355,6 @@ textarea::placeholder {
   min-height: calc(var(--font-sm) * 6);
 }
 
-.common-textarea.three-lines {
-  height: calc(var(--font-sm) * 9.2);
-  min-height: calc(var(--font-sm) * 9.2);
-}
-
 .input-placeholder {
   padding: calc(var(--font-sm) * 1.6);
 }
@@ -591,13 +586,16 @@ textarea::placeholder {
   opacity: 1;
 }
 
-.protocol-option:disabled:not(.protocol-option-active) {
+.protocol-option:disabled {
   cursor: default;
-  opacity: 0.4;
 }
 
-.protocol-option:disabled:not(.protocol-option-active):hover {
+.protocol-option:disabled:hover {
   box-shadow: var(--glow);
+}
+
+.protocol-option:disabled:not(.protocol-option-active) {
+  opacity: 0.4;
 }
 
 .button-control {

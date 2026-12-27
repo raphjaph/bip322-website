@@ -26,7 +26,6 @@ pub fn SignMessageForm(#[prop(into)] on_verify: Callback<VerifyRequest>) -> impl
     let (signing, set_signing) = signal(false);
     let (error, set_error) = signal(Option::<String>::None);
     let (request_gen, set_request_gen) = signal(0_u64);
-    let (verify_seq, set_verify_seq) = signal(0_u64);
 
     let reset_sign = move || {
         set_request_gen.update(|g| *g = g.wrapping_add(1));
@@ -113,10 +112,7 @@ pub fn SignMessageForm(#[prop(into)] on_verify: Callback<VerifyRequest>) -> impl
         let Some(signed) = signed_data.get_untracked() else {
             return;
         };
-        let seq = verify_seq.get_untracked().wrapping_add(1);
-        set_verify_seq.set(seq);
         on_verify.run(VerifyRequest {
-            seq,
             address: signed.address,
             message: signed.message,
             signature: signed.signature,

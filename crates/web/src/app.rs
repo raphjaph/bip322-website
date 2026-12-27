@@ -5,7 +5,6 @@ use crate::components::verify_form::VerifyForm;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifyRequest {
-    pub seq: u64,
     pub address: String,
     pub message: String,
     pub signature: String,

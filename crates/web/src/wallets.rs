@@ -277,4 +277,22 @@ mod tests {
         );
         assert_eq!(inferred_wsh.kind_label(), "p2wsh");
     }
+
+    #[test]
+    fn maps_sign_protocols_to_rpc_values() {
+        assert_eq!(
+            SignProtocol::ALL,
+            [
+                SignProtocol::Default,
+                SignProtocol::Bip322,
+                SignProtocol::Ecdsa
+            ]
+        );
+        assert_eq!(SignProtocol::Default.label(), "default");
+        assert_eq!(SignProtocol::Default.rpc_protocol(), None);
+        assert_eq!(SignProtocol::Bip322.label(), "bip322");
+        assert_eq!(SignProtocol::Bip322.rpc_protocol(), Some("BIP322"));
+        assert_eq!(SignProtocol::Ecdsa.label(), "ecdsa");
+        assert_eq!(SignProtocol::Ecdsa.rpc_protocol(), Some("ECDSA"));
+    }
 }
