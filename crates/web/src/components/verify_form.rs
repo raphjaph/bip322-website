@@ -121,13 +121,15 @@ pub fn VerifyForm() -> impl IntoView {
                                                     "common-component verification-input verification-input-error"
                                                 }
                                             };
-                                            let detail_class =
-                                                if outcome.status == VerificationStatus::Inconclusive
-                                                {
-                                                    "common-component verification-detail verification-detail-inconclusive"
-                                                } else {
+                                            let detail_class = match outcome.status {
+                                                VerificationStatus::Invalid => {
                                                     "common-component verification-detail verification-detail-error"
-                                                };
+                                                }
+                                                VerificationStatus::Inconclusive
+                                                | VerificationStatus::Valid => {
+                                                    "common-component verification-detail verification-detail-inconclusive"
+                                                }
+                                            };
                                             let status_text = match (outcome.status, outcome.format)
                                             {
                                                 (VerificationStatus::Valid, Some(fmt)) => {
