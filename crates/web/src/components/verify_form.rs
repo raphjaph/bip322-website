@@ -121,13 +121,15 @@ pub fn VerifyForm() -> impl IntoView {
                                                     "common-component verification-input verification-input-error"
                                                 }
                                             };
-                                            let detail_class =
-                                                if outcome.status == VerificationStatus::Inconclusive
-                                                {
-                                                    "common-component verification-detail verification-detail-inconclusive"
-                                                } else {
+                                            let detail_class = match outcome.status {
+                                                VerificationStatus::Invalid => {
                                                     "common-component verification-detail verification-detail-error"
-                                                };
+                                                }
+                                                VerificationStatus::Inconclusive
+                                                | VerificationStatus::Valid => {
+                                                    "common-component verification-detail verification-detail-inconclusive"
+                                                }
+                                            };
                                             let status_text = match (outcome.status, outcome.format)
                                             {
                                                 (VerificationStatus::Valid, Some(fmt)) => {
@@ -137,14 +139,14 @@ pub fn VerifyForm() -> impl IntoView {
                                             };
                                             view! {
                                                 <div class="result-stack">
-                                                    <input
-                                                        type="text"
+                                                    <div
                                                         id="verification-result"
+                                                        role="status"
                                                         aria-label="Verification result"
                                                         class=status_class
-                                                        prop:value=status_text
-                                                        readonly=true
-                                                    />
+                                                    >
+                                                        {status_text}
+                                                    </div>
                                                     {outcome.detail.map(|detail| {
                                                         view! {
                                                             <div

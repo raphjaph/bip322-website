@@ -591,8 +591,11 @@ textarea::placeholder {
 
 .verification-input {
   display: flex;
+  justify-content: center;
+  align-items: center;
   width: 100%;
   text-align: center;
+  overflow-wrap: anywhere;
   cursor: default;
   font-size: var(--font-sm);
   padding: calc(var(--font-sm) * 1.2) calc(var(--font-sm) * 0.6);
