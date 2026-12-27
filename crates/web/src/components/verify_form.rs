@@ -139,14 +139,14 @@ pub fn VerifyForm() -> impl IntoView {
                                             };
                                             view! {
                                                 <div class="result-stack">
-                                                    <input
-                                                        type="text"
+                                                    <div
                                                         id="verification-result"
+                                                        role="status"
                                                         aria-label="Verification result"
                                                         class=status_class
-                                                        prop:value=status_text
-                                                        readonly=true
-                                                    />
+                                                    >
+                                                        {status_text}
+                                                    </div>
                                                     {outcome.detail.map(|detail| {
                                                         view! {
                                                             <div
