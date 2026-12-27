@@ -113,23 +113,6 @@ pub fn verify(address: &str, message: &str, signature: &str) -> VerificationResu
     ))
 }
 
-/// Upgrades a non-standard P2SH-P2WPKH BIP-322 simple witness (such as emitted by Xverse)
-/// into a spec-compliant BIP-322 Full `to_sign` transaction (Base64-encoded).
-///
-/// Returns `Some(full_base64)` only if `address` is P2SH, `signature` decodes as an
-/// unprefixed 2-item witness `[ecdsa_sig, compressed_pubkey]` matching `address`, and
-/// the reconstructed Full proof passes strict BIP-322 verification. Otherwise returns `None`.
-pub fn upgrade_p2sh_simple_to_full(
-    address: &str,
-    message: &str,
-    signature: &str,
-) -> Option<String> {
-    let parsed_addr = Address::from_str(address).ok()?.assume_checked();
-    bip322::compat::upgrade_p2sh_simple_to_full(&parsed_addr, message, signature)
-        .ok()
-        .map(|proof| proof.to_unprefixed_base64())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,15 +155,16 @@ mod tests {
     }
 
     #[test]
-    fn xverse_p2sh_compat_and_upgrade_to_strict_full() {
+    fn xverse_p2sh_compat_reports_non_strict_and_rejects_prefixed_simple() {
         let address = "3L1h99dovCEBpWR5WxYnnpjQbA2gqTmMdY";
         let message = "hello";
         let xverse_witness = "AkcwRAIgftxN+awUPJMnz+eYHTWjWbAU1f2wiEuKDUp3a3RfyXoCIFEq/kYZ4zHMzxZQ66Tpm2MCAQ6ium54Hu53LeaW/QNlASED40LL6vwbWvyDmQPWBXlvPfrioNoA9teQlW54HJ2IJrc=";
 
-        // Unprefixed Xverse witness verifies via compat with a non-strict note.
+        // Unprefixed Xverse witness verifies via compat as non-strict with a warning note.
         let direct = verify(address, message, xverse_witness);
         assert_eq!(direct.status, VerificationStatus::Valid);
         assert_eq!(direct.format, Some(DetectedVariant::P2shSimple));
+        assert!(!direct.format.unwrap().is_strict());
         assert!(direct.detail.unwrap().contains("not strict BIP-322"));
 
         // Explicit `smp` prefix stays strict and rejects P2SH.
@@ -190,34 +174,6 @@ mod tests {
         assert_eq!(
             strict_fail.format,
             Some(DetectedVariant::Standard(Variant::Simple))
-        );
-
-        // Upgrading yields a strict spec-compliant Full proof (both raw and `ful`-prefixed).
-        let full = upgrade_p2sh_simple_to_full(address, message, xverse_witness)
-            .expect("expected valid BIP-322 Full upgrade");
-        for sig in [
-            full.as_str(),
-            &format!("{}{full}", bip322::FULL_SIGNATURE_PREFIX),
-        ] {
-            let res = verify(address, message, sig);
-            assert_eq!(res.status, VerificationStatus::Valid);
-            assert_eq!(res.format, Some(DetectedVariant::Standard(Variant::Full)));
-            assert_eq!(res.detail, None);
-        }
-
-        // Already-full, wrong-message, and native-segwit inputs are not upgraded.
-        assert_eq!(upgrade_p2sh_simple_to_full(address, message, &full), None);
-        assert_eq!(
-            upgrade_p2sh_simple_to_full(address, "wrong", xverse_witness),
-            None
-        );
-        assert_eq!(
-            upgrade_p2sh_simple_to_full(
-                "bc1qqthe0hz8klx90e7stf6shclhsvqd5ly96pn53v",
-                "2V6TUTMSH4VQ3Z7WZWKYD7DFNH",
-                "AkgwRQIhALC6hdfxNy1n45d7UXSskRBdfZW0Al259E1kDMpipdYkAiAJPfZqb+WurZuf1apU5xeE6Igui9dvt5tihQLDvxlY1AEhAqbnruyo677ktQjio7XOchO3w51Dh9AbRVngha5jtNfT",
-            ),
-            None
         );
     }
 

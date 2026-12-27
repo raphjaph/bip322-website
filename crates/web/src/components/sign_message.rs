@@ -90,15 +90,7 @@ pub fn SignMessageForm() -> impl IntoView {
             }
             set_signing.set(false);
             match outcome {
-                Ok(raw_signature) => {
-                    // Xverse emits a non-standard simple witness for P2SH-P2WPKH (`3...`)
-                    // addresses; upgrade it to a spec-compliant BIP-322 Full transaction.
-                    let signature = bip322_core::upgrade_p2sh_simple_to_full(
-                        &acct.address,
-                        &msg,
-                        &raw_signature,
-                    )
-                    .unwrap_or(raw_signature);
+                Ok(signature) => {
                     set_signed_data.set(Some(SignedData {
                         address: acct.address,
                         message: msg,
