@@ -2,15 +2,28 @@ use bip322_core::{VerificationResult, VerificationStatus};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 
+use crate::app::VerifyRequest;
 use crate::components::form_wrapper::FormWrapper;
 
 #[component]
-pub fn VerifyForm() -> impl IntoView {
+pub fn VerifyForm(#[prop(into)] prefill: Signal<Option<VerifyRequest>>) -> impl IntoView {
     let (is_visible, set_is_visible) = signal(false);
     let (address, set_address) = signal(String::new());
     let (message, set_message) = signal(String::new());
     let (signature, set_signature) = signal(String::new());
     let (result, set_result) = signal(Option::<VerificationResult>::None);
+
+    Effect::new(move |_| {
+        if let Some(req) = prefill.get() {
+            let outcome =
+                bip322_core::verify(req.address.trim(), &req.message, req.signature.trim());
+            set_is_visible.set(true);
+            set_address.set(req.address);
+            set_message.set(req.message);
+            set_signature.set(req.signature);
+            set_result.set(Some(outcome));
+        }
+    });
 
     let reset = move || {
         set_address.set(String::new());

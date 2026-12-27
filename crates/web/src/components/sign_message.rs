@@ -2,6 +2,7 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::app::VerifyRequest;
 use crate::components::connect_wallet::ConnectWalletForm;
 use crate::components::form_wrapper::FormWrapper;
 use crate::components::tooltip_copy::TooltipCopy;
@@ -15,10 +16,11 @@ struct SignedData {
 }
 
 #[component]
-pub fn SignMessageForm() -> impl IntoView {
+pub fn SignMessageForm(#[prop(into)] on_verify: Callback<VerifyRequest>) -> impl IntoView {
     let (is_visible, set_is_visible) = signal(false);
     let (accounts, set_accounts) = signal(Vec::<WalletAccount>::new());
     let (selected, set_selected) = signal(Option::<WalletAccount>::None);
+    let (protocol, set_protocol) = signal(SignProtocol::Default);
     let (message, set_message) = signal(String::new());
     let (signed_data, set_signed_data) = signal(Option::<SignedData>::None);
     let (signing, set_signing) = signal(false);
@@ -35,12 +37,14 @@ pub fn SignMessageForm() -> impl IntoView {
 
     let disconnect_wallet = move || {
         reset_sign();
+        set_protocol.set(SignProtocol::Default);
         set_selected.set(None);
         set_accounts.set(Vec::new());
     };
 
     let select_account = move |acct: WalletAccount| {
         reset_sign();
+        set_protocol.set(SignProtocol::Default);
         set_selected.set(Some(acct));
     };
 
@@ -78,13 +82,13 @@ pub fn SignMessageForm() -> impl IntoView {
         if msg.is_empty() {
             return;
         }
+        let proto = protocol.get_untracked();
         let req_id = request_gen.get_untracked().wrapping_add(1);
         set_request_gen.set(req_id);
         set_error.set(None);
         set_signing.set(true);
         spawn_local(async move {
-            let outcome =
-                wallets::sign_message(acct.wallet, &acct.address, &msg, SignProtocol::Bip322).await;
+            let outcome = wallets::sign_message(acct.wallet, &acct.address, &msg, proto).await;
             if request_gen.try_get_untracked() != Some(req_id) {
                 return;
             }
@@ -101,6 +105,17 @@ pub fn SignMessageForm() -> impl IntoView {
                     set_error.set(Some(err));
                 }
             }
+        });
+    };
+
+    let handle_verify = move |_| {
+        let Some(signed) = signed_data.get_untracked() else {
+            return;
+        };
+        on_verify.run(VerifyRequest {
+            address: signed.address,
+            message: signed.message,
+            signature: signed.signature,
         });
     };
 
@@ -215,13 +230,51 @@ pub fn SignMessageForm() -> impl IntoView {
                                                     />
                                                 </TooltipCopy>
 
+                                                <div
+                                                    class="protocol-picker"
+                                                    role="group"
+                                                    aria-label="Signing protocol"
+                                                >
+                                                    {SignProtocol::ALL
+                                                        .into_iter()
+                                                        .map(|option| {
+                                                            view! {
+                                                                <button
+                                                                    type="button"
+                                                                    class="common-component protocol-option"
+                                                                    class:protocol-option-active=move || {
+                                                                        protocol.get() == option
+                                                                    }
+                                                                    title=option.description()
+                                                                    aria-pressed=move || {
+                                                                        if protocol.get() == option {
+                                                                            "true"
+                                                                        } else {
+                                                                            "false"
+                                                                        }
+                                                                    }
+                                                                    disabled=move || {
+                                                                        is_signed.get() || signing.get()
+                                                                    }
+                                                                    on:click=move |_| {
+                                                                        set_protocol.set(option);
+                                                                        set_error.set(None);
+                                                                    }
+                                                                >
+                                                                    {option.label()}
+                                                                </button>
+                                                            }
+                                                        })
+                                                        .collect_view()}
+                                                </div>
+
                                                 <TooltipCopy
                                                     value=displayed_message
                                                     enabled=is_signed
                                                     label="message"
                                                 >
                                                     <textarea
-                                                        class="common-component common-textarea three-lines"
+                                                        class="common-component common-textarea two-lines"
                                                         placeholder="message"
                                                         aria-label="Message to sign"
                                                         required=true
@@ -238,20 +291,29 @@ pub fn SignMessageForm() -> impl IntoView {
                                                 {move || {
                                                     if is_signed.get() {
                                                         view! {
-                                                            <TooltipCopy
-                                                                value=displayed_signature
-                                                                enabled=Signal::derive(|| true)
-                                                                label="signature"
-                                                            >
-                                                                <input
-                                                                    type="text"
-                                                                    class="common-component common-input"
-                                                                    placeholder="signature"
-                                                                    aria-label="Signature"
-                                                                    prop:value=displayed_signature
-                                                                    disabled=true
-                                                                />
-                                                            </TooltipCopy>
+                                                            <div class="result-stack">
+                                                                <TooltipCopy
+                                                                    value=displayed_signature
+                                                                    enabled=Signal::derive(|| true)
+                                                                    label="signature"
+                                                                >
+                                                                    <input
+                                                                        type="text"
+                                                                        class="common-component common-input"
+                                                                        placeholder="signature"
+                                                                        aria-label="Signature"
+                                                                        prop:value=displayed_signature
+                                                                        disabled=true
+                                                                    />
+                                                                </TooltipCopy>
+                                                                <button
+                                                                    type="button"
+                                                                    class="common-component button-default"
+                                                                    on:click=handle_verify
+                                                                >
+                                                                    "verify →"
+                                                                </button>
+                                                            </div>
                                                         }
                                                         .into_any()
                                                     } else {

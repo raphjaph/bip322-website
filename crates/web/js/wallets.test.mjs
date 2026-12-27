@@ -103,7 +103,7 @@ describe("Xverse adapter", () => {
     }
   });
 
-  it("signs messages with BIP322 or ECDSA and signs PSBTs", async () => {
+  it("signs messages with default, BIP322, or ECDSA and signs PSBTs", async () => {
     const seen = [];
     globalThis.window.XverseProviders = {
       BitcoinProvider: {
@@ -116,23 +116,30 @@ describe("Xverse adapter", () => {
       },
     };
 
+    const defaultSig = await signWalletMessage("xverse", "3PayAddr", "hello", undefined);
+    assert.equal(defaultSig, "sig123");
+    assert.deepEqual(seen[0], {
+      method: "signMessage",
+      params: { address: "3PayAddr", message: "hello" },
+    });
+
     const sig = await signWalletMessage("xverse", "bc1pord", "hello", "BIP322");
     assert.equal(sig, "sig123");
-    assert.deepEqual(seen[0], {
+    assert.deepEqual(seen[1], {
       method: "signMessage",
       params: { address: "bc1pord", message: "hello", protocol: "BIP322" },
     });
 
     const ecdsaSig = await signWalletMessage("xverse", "3PayAddr", "hello", "ECDSA");
     assert.equal(ecdsaSig, "sig123");
-    assert.deepEqual(seen[1], {
+    assert.deepEqual(seen[2], {
       method: "signMessage",
       params: { address: "3PayAddr", message: "hello", protocol: "ECDSA" },
     });
 
     const psbt = await signWalletPsbt("xverse", "cHNidP8=", '{"bc1pord":[0]}');
     assert.equal(psbt, "signed-psbt");
-    assert.deepEqual(seen[2], {
+    assert.deepEqual(seen[3], {
       method: "signPsbt",
       params: { psbt: "cHNidP8=", broadcast: false, signInputs: { bc1pord: [0] } },
     });
