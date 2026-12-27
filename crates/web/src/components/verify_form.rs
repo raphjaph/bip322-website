@@ -110,7 +110,13 @@ pub fn VerifyForm() -> impl IntoView {
                                         }
                                         .into_any(),
                                         Some(outcome) => {
+                                            let is_non_strict = outcome
+                                                .format
+                                                .is_some_and(|fmt| !fmt.is_strict());
                                             let status_class = match outcome.status {
+                                                VerificationStatus::Valid if is_non_strict => {
+                                                    "common-component verification-input verification-input-inconclusive"
+                                                }
                                                 VerificationStatus::Valid => {
                                                     "common-component verification-input verification-input-success"
                                                 }
