@@ -238,11 +238,33 @@ mod tests {
 
     #[test]
     fn inconclusive_unknown_segwit_version() {
-        let result = verify("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs", "hello", "AQEA");
+        let addr_str = "bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs";
+        let addr = Address::from_str(addr_str).unwrap().assume_checked();
+
+        // BIP-322 restricts simple format to P2WPKH, P2WSH, and P2TR.
+        let simple = verify(addr_str, "hello", "AQEA");
+        assert_eq!(simple.status, VerificationStatus::Invalid);
+        assert_eq!(
+            simple.format,
+            Some(DetectedVariant::Standard(Variant::Simple))
+        );
+
+        // A full proof for an unknown witness version is inconclusive.
+        let mut to_sign = bip322::create_to_sign(
+            &bip322::create_to_spend(&addr, "hello"),
+            None,
+            bip322::LockParams::default(),
+        )
+        .unwrap()
+        .unsigned_tx;
+        to_sign.input[0].witness = bitcoin::Witness::from_slice(&[vec![1]]);
+        let full_sig = bip322::Proof::Full(to_sign).to_string();
+
+        let result = verify(addr_str, "hello", &full_sig);
         assert_eq!(result.status, VerificationStatus::Inconclusive);
         assert_eq!(
             result.format,
-            Some(DetectedVariant::Standard(Variant::Simple))
+            Some(DetectedVariant::Standard(Variant::Full))
         );
         assert!(result.detail.is_some());
     }
