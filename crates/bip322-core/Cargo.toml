@@ -4,5 +4,5 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-bip322 = { git = "https://github.com/rust-bitcoin/bip322", rev = "14329897a10d73a22ae65a98b27e8eec86127dd9", features = ["secp-lowmemory"] }
+bip322 = { version = "0.0.13", features = ["secp-lowmemory"] }
 bitcoin = { version = "0.32", default-features = false }
